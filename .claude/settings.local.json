@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ffmpeg -version)",
+      "Bash(where ffmpeg *)",
+      "Bash(where python *)",
+      "Bash(where python3 *)",
+      "Bash(python *)",
+      "Bash(mkdir -p \"C:/Users/mharp/AppData/Local/Temp/claude/C--Users-mharp-atlasdrift/8e2a8605-c1fd-407b-bfa6-916e290f8867/scratchpad/frames\")",
+      "Bash(python3)",
+      "Bash(rm *)",
+      "Bash(C:/Users/mharp/AppData/Local/Programs/Python/Python313/python.exe *)"
+    ]
+  }
+}

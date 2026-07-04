@@ -1,0 +1,378 @@
+@font-face {
+  font-family: 'system';
+  src: local('Segoe UI');
+}
+
+:root {
+  --bg: #03040a;
+  --hud-text: #a9bfe0;
+  --hud-dim: #5c6f92;
+  --poetic-text: #8ea0c9;
+  --accent-comum: #d8c37a;
+  --accent-raro: #5fe0c9;
+  --accent-epica: #c98bff;
+  --accent-warn: #e0748a;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  overflow: hidden;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+#scene {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: none;
+}
+
+#hud-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  user-select: none;
+}
+
+/* ---------- Tela inicial ---------- */
+
+.start-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4rem;
+  background: radial-gradient(ellipse at center, rgba(20, 28, 48, 0.55), rgba(2, 3, 8, 0.96) 70%);
+  pointer-events: all;
+  cursor: pointer;
+  transition: opacity 1.1s ease;
+}
+
+.start-screen.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.start-title {
+  font-size: 2.4rem;
+  letter-spacing: 0.55em;
+  padding-left: 0.55em;
+  color: var(--hud-text);
+  font-weight: 300;
+}
+
+.start-sub {
+  color: var(--poetic-text);
+  font-style: italic;
+  font-size: 1rem;
+  opacity: 0.85;
+  text-align: center;
+  max-width: 32rem;
+  line-height: 1.6;
+}
+
+.start-controls {
+  display: flex;
+  gap: 1.6rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 40rem;
+  margin-top: 0.6rem;
+}
+
+.start-controls span {
+  color: var(--hud-dim);
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+}
+
+.start-controls b {
+  color: var(--hud-text);
+  font-weight: 600;
+}
+
+.start-hint {
+  margin-top: 1.6rem;
+  color: var(--hud-dim);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  animation: pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
+/* ---------- HUD superior ---------- */
+
+.hud-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 0.9rem 1.2rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--hud-dim);
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+.hud-top.visible {
+  opacity: 1;
+}
+
+.hud-left {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.hud-title {
+  color: var(--hud-text);
+  letter-spacing: 0.5em;
+  font-weight: 300;
+  font-size: 0.85rem;
+}
+
+.hud-legend span {
+  margin-right: 0.85rem;
+  white-space: nowrap;
+}
+
+.hud-legend b {
+  color: var(--hud-text);
+  font-weight: 600;
+}
+
+.hud-right {
+  display: flex;
+  align-items: baseline;
+  gap: 0.9rem;
+  row-gap: 0.2rem;
+  text-align: right;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.hud-left {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.hud-zone {
+  color: #c9b46a;
+}
+
+.hud-counters span {
+  margin-left: 0.7rem;
+}
+
+.hud-counters .c-comum { color: var(--accent-comum); }
+.hud-counters .c-raro { color: var(--accent-raro); }
+.hud-counters .c-epica { color: var(--accent-epica); }
+.hud-counters .c-light { color: var(--hud-text); }
+
+/* ---------- Radar ---------- */
+
+.radar-wrap {
+  position: absolute;
+  top: 3.1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+
+.radar-wrap.visible {
+  opacity: 0.9;
+}
+
+/* ---------- Toast de coleta ---------- */
+
+.toast {
+  position: absolute;
+  bottom: 4.2rem;
+  left: 50%;
+  transform: translateX(-50%) translateY(10px);
+  padding: 0.55rem 1.1rem;
+  border: 1px solid rgba(169, 191, 224, 0.25);
+  border-radius: 6px;
+  background: rgba(8, 11, 22, 0.72);
+  backdrop-filter: blur(4px);
+  color: var(--hud-text);
+  font-size: 0.82rem;
+  opacity: 0;
+  transition: opacity 0.9s ease, transform 0.9s ease;
+  white-space: nowrap;
+}
+
+.toast.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.toast .name { font-weight: 600; }
+.toast .rarity { margin-left: 0.5rem; font-size: 0.7rem; color: var(--hud-dim); }
+.toast .new-find { margin-left: 0.5rem; font-style: italic; opacity: 0.8; }
+
+.toast.rarity-comum .name { color: var(--accent-comum); }
+.toast.rarity-raro .name { color: var(--accent-raro); }
+.toast.rarity-epica .name { color: var(--accent-epica); }
+
+/* ---------- Texto poético ---------- */
+
+.poetic-text {
+  position: absolute;
+  bottom: 1.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--poetic-text);
+  font-style: italic;
+  font-size: 0.85rem;
+  opacity: 0;
+  transition: opacity 2.2s ease;
+  text-align: center;
+  max-width: 34rem;
+  padding: 0 1rem;
+}
+
+.poetic-text.visible {
+  opacity: 0.85;
+}
+
+/* ---------- Status "desorientado" ---------- */
+
+.status-badge {
+  position: absolute;
+  bottom: 1.6rem;
+  left: 1.4rem;
+  color: var(--accent-warn);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.status-badge.visible {
+  opacity: 0.9;
+  animation: statusPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes statusPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.95; }
+}
+
+/* ---------- Painel de coleção (tecla C) ---------- */
+
+.collection-panel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 20rem;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 1.4rem 1.6rem;
+  border: 1px solid rgba(169, 191, 224, 0.2);
+  border-radius: 8px;
+  background: rgba(6, 9, 18, 0.88);
+  backdrop-filter: blur(6px);
+  color: var(--hud-text);
+  font-size: 0.8rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+
+.collection-panel.visible {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.collection-panel h2 {
+  margin: 0 0 0.9rem;
+  font-weight: 300;
+  letter-spacing: 0.2em;
+  font-size: 0.85rem;
+  color: var(--hud-dim);
+}
+
+.collection-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.collection-panel li {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid rgba(169, 191, 224, 0.08);
+}
+
+.collection-panel .empty {
+  color: var(--hud-dim);
+  font-style: italic;
+}
+
+/* ---------- Carta Estelar (StarChart) ---------- */
+
+.starchart-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.7s ease;
+}
+
+.starchart-wrap.visible {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.starchart-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.starchart-label {
+  position: absolute;
+  bottom: 1.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--hud-dim);
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.5;
+}

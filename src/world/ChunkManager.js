@@ -1,0 +1,215 @@
+import * as THREE from 'three';
+import { WORLD } from '../constants.js';
+import { mulberry32, chunkSeed } from '../core/Rng.js';
+import { randInt } from '../utils/MathUtils.js';
+import { createNebulaCloud } from './NebulaClouds.js';
+import { Relic } from './Relics.js';
+import { Shockwave } from './Shockwaves.js';
+import { BlackHole } from './BlackHole.js';
+import { Magnetar } from './Magnetar.js';
+
+function chunkKey(cx, cy, cz) {
+  return `${cx}|${cy}|${cz}`;
+}
+
+export class ChunkManager {
+  constructor(scene) {
+    this.scene = scene;
+    this.chunks = new Map();
+    this.currentKey = null;
+    this.activeBlackHoles = [];
+    this.activeMagnetars = [];
+  }
+
+  _createChunk(cx, cy, cz) {
+    const rng = mulberry32(chunkSeed(cx, cy, cz));
+    const size = WORLD.chunkSize;
+    const origin = new THREE.Vector3(cx * size, cy * size, cz * size);
+
+    const group = new THREE.Group();
+    const relics = [];
+    const shockwaves = [];
+    let blackHole = null;
+    let magnetar = null;
+
+    const nebulaCount = randInt(rng, WORLD.nebulaPerChunk.min, WORLD.nebulaPerChunk.max);
+    for (let i = 0; i < nebulaCount; i++) {
+      const cloud = createNebulaCloud(rng);
+      cloud.position.set(
+        origin.x + rng() * size,
+        origin.y + rng() * size,
+        origin.z + rng() * size,
+      );
+      group.add(cloud);
+    }
+
+    const relicCount = randInt(rng, WORLD.relicsPerChunk.min, WORLD.relicsPerChunk.max);
+    for (let i = 0; i < relicCount; i++) {
+      const pos = new THREE.Vector3(
+        origin.x + rng() * size,
+        origin.y + rng() * size,
+        origin.z + rng() * size,
+      );
+      const relic = new Relic(rng, pos);
+      group.add(relic.object3D);
+      relics.push(relic);
+    }
+
+    if (rng() < WORLD.shockwaveChancePerChunk) {
+      const pos = new THREE.Vector3(
+        origin.x + rng() * size,
+        origin.y + rng() * size,
+        origin.z + rng() * size,
+      );
+      const shockwave = new Shockwave(rng, pos);
+      group.add(shockwave.object3D);
+      shockwaves.push(shockwave);
+    }
+
+    if (rng() < WORLD.blackHoleChancePerChunk) {
+      const pos = new THREE.Vector3(
+        origin.x + size * 0.5,
+        origin.y + size * 0.5,
+        origin.z + size * 0.5,
+      );
+      blackHole = new BlackHole(rng, pos);
+      group.add(blackHole.object3D);
+    }
+
+    if (rng() < WORLD.magnetarChancePerChunk) {
+      const pos = new THREE.Vector3(
+        origin.x + rng() * size,
+        origin.y + rng() * size,
+        origin.z + rng() * size,
+      );
+      magnetar = new Magnetar(rng, pos);
+      group.add(magnetar.object3D);
+    }
+
+    this.scene.add(group);
+    return { group, relics, shockwaves, blackHole, magnetar };
+  }
+
+  _disposeChunk(chunk) {
+    chunk.relics.forEach((r) => r.dispose());
+    chunk.shockwaves.forEach((s) => s.dispose());
+    if (chunk.blackHole) chunk.blackHole.dispose();
+    if (chunk.magnetar) chunk.magnetar.dispose();
+    this.scene.remove(chunk.group);
+  }
+
+  update(dt, elapsed, playerPosition, playerPrevPosition) {
+    const size = WORLD.chunkSize;
+    const cx = Math.floor(playerPosition.x / size);
+    const cy = Math.floor(playerPosition.y / size);
+    const cz = Math.floor(playerPosition.z / size);
+    const key = chunkKey(cx, cy, cz);
+
+    if (key !== this.currentKey) {
+      this.currentKey = key;
+      const keep = new Set();
+      const r = WORLD.loadRadius;
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dz = -r; dz <= r; dz++) {
+            const kx = cx + dx;
+            const ky = cy + dy;
+            const kz = cz + dz;
+            const k = chunkKey(kx, ky, kz);
+            keep.add(k);
+            if (!this.chunks.has(k)) {
+              this.chunks.set(k, this._createChunk(kx, ky, kz));
+            }
+          }
+        }
+      }
+      for (const [k, chunk] of this.chunks) {
+        if (!keep.has(k)) {
+          this._disposeChunk(chunk);
+          this.chunks.delete(k);
+        }
+      }
+    }
+
+    const collectedThisFrame = [];
+    this.activeBlackHoles = [];
+    this.activeMagnetars = [];
+    for (const chunk of this.chunks.values()) {
+      for (const relic of chunk.relics) {
+        const justCollected = relic.update(dt, elapsed, playerPosition, playerPrevPosition);
+        if (justCollected) collectedThisFrame.push(relic);
+      }
+      for (const sw of chunk.shockwaves) {
+        sw.update(dt, elapsed);
+      }
+      if (chunk.blackHole) {
+        chunk.blackHole.update(dt, elapsed, playerPosition);
+        this.activeBlackHoles.push(chunk.blackHole);
+      }
+      if (chunk.magnetar) {
+        chunk.magnetar.update(dt, elapsed, playerPosition);
+        this.activeMagnetars.push(chunk.magnetar);
+      }
+    }
+
+    for (const relic of collectedThisFrame) {
+      this._removeRelicFromScene(relic);
+    }
+
+    return collectedThisFrame;
+  }
+
+  _removeRelicFromScene(relic) {
+    for (const chunk of this.chunks.values()) {
+      const idx = chunk.relics.indexOf(relic);
+      if (idx !== -1) {
+        chunk.group.remove(relic.object3D);
+        relic.dispose();
+        chunk.relics.splice(idx, 1);
+        return;
+      }
+    }
+  }
+
+  dispose() {
+    for (const chunk of this.chunks.values()) {
+      this._disposeChunk(chunk);
+    }
+    this.chunks.clear();
+  }
+
+  getBlackHolePull(playerPosition) {
+    for (const bh of this.activeBlackHoles) {
+      const pull = bh.getPull(playerPosition);
+      if (pull) return pull;
+    }
+    return null;
+  }
+
+  getMagnetarPulseCollision(playerPosition) {
+    for (const m of this.activeMagnetars) {
+      if (m.checkPulseCollision(playerPosition)) return true;
+    }
+    return false;
+  }
+
+  getActiveBlackHoles() {
+    return this.activeBlackHoles;
+  }
+
+  getActiveMagnetars() {
+    return this.activeMagnetars;
+  }
+
+  getActiveRelics() {
+    const all = [];
+    for (const chunk of this.chunks.values()) all.push(...chunk.relics);
+    return all;
+  }
+
+  getActiveShockwaves() {
+    const all = [];
+    for (const chunk of this.chunks.values()) all.push(...chunk.shockwaves);
+    return all;
+  }
+}
