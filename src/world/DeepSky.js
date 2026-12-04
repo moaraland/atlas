@@ -1,81 +1,73 @@
 import * as THREE from 'three';
 import { createRadialGlowTexture } from '../utils/ProceduralTextures.js';
+import { createAccretionDiskMaterial, createEventHorizonMaterial } from './AccretionShader.js';
+import { RENDER } from '../constants.js';
 
 // Cenário profundo: objetos interestelares distantes que acompanham a câmera
-// (como o starfield), puramente contemplativos — buraco negro com disco de
-// acreção, magnetar pulsante e cometas cruzando o céu lentamente.
-// Tudo procedural; nenhum asset externo.
+// (buraco negro com disco turbulento, magnetar com jatos polares e cometas com cauda afilada).
 
 const SKY_RADIUS = 640;
 const COMET_RESPAWN_MARGIN = 1.05;
+const COMET_TAIL_POINTS = 32;
 
-function createAccretionTexture(size = 256) {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const half = size / 2;
+const COMET_VERTEX = /* glsl */ `
+  attribute float aProgress;
+  uniform float uPixelRatio;
+  varying float vAlpha;
+  void main() {
+    // aProgress: 0 na cabeça, 1 na ponta final da cauda
+    vAlpha = pow(max(0.0001, 1.0 - aProgress), 1.85);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    float size = mix(3.4, 0.55, aProgress);
+    gl_PointSize = size * uPixelRatio * (340.0 / max(1.0, -mvPos.z));
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
 
-  // anel de acreção: gradiente radial quente com centro vazio
-  const gradient = ctx.createRadialGradient(half, half, 0, half, half, half);
-  gradient.addColorStop(0.0, 'rgba(0,0,0,0)');
-  gradient.addColorStop(0.34, 'rgba(0,0,0,0)');
-  gradient.addColorStop(0.42, 'rgba(255,190,120,0.85)');
-  gradient.addColorStop(0.5, 'rgba(255,225,190,0.95)');
-  gradient.addColorStop(0.6, 'rgba(230,140,80,0.5)');
-  gradient.addColorStop(0.78, 'rgba(160,70,40,0.16)');
-  gradient.addColorStop(1.0, 'rgba(0,0,0,0)');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, size, size);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  return texture;
-}
+const COMET_FRAGMENT = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform vec3 uHeadColor;
+  uniform vec3 uTailColor;
+  varying float vAlpha;
+  void main() {
+    vec4 tex = texture2D(uMap, gl_PointCoord);
+    vec3 col = mix(uTailColor, uHeadColor, vAlpha);
+    gl_FragColor = vec4(col, tex.a * vAlpha * 0.68);
+  }
+`;
 
 function buildBlackHole() {
   const group = new THREE.Group();
 
-  // sombra do horizonte de eventos: disco negro que oculta as estrelas atrás
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(9, 48),
-    new THREE.MeshBasicMaterial({ color: 0x000000, fog: false }),
+  // Horizonte de eventos 3D com borda Fresnel HDR (anel de fótons)
+  const horizon = new THREE.Mesh(
+    new THREE.SphereGeometry(9.2, 40, 32),
+    createEventHorizonMaterial({ rimColor: '#ffe7c4', rimIntensity: 2.8 }),
   );
-  group.add(shadow);
+  group.add(horizon);
 
-  // anel de fótons: círculo fino e brilhante na borda da sombra
-  const photonRing = new THREE.Mesh(
-    new THREE.RingGeometry(9.1, 9.7, 96),
-    new THREE.MeshBasicMaterial({
-      color: 0xffe9c9,
+  // Halo gravitacional suave ao redor da sombra
+  const lensGlow = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: createRadialGlowTexture(2.2),
+      color: new THREE.Color('#ffbe7b'),
       transparent: true,
-      opacity: 0.55,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.28,
       depthWrite: false,
-      toneMapped: false,
+      blending: THREE.AdditiveBlending,
       fog: false,
     }),
   );
-  group.add(photonRing);
+  lensGlow.scale.setScalar(34);
+  group.add(lensGlow);
 
-  // disco de acreção inclinado
-  const disk = new THREE.Mesh(
-    new THREE.PlaneGeometry(64, 64),
-    new THREE.MeshBasicMaterial({
-      map: createAccretionTexture(),
-      transparent: true,
-      opacity: 0.8,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-      fog: false,
-    }),
-  );
+  // Disco de acreção turbulento em espiral
+  const diskMat = createAccretionDiskMaterial({ innerRadius: 0.28, outerRadius: 0.98, opacity: 0.9 });
+  const disk = new THREE.Mesh(new THREE.PlaneGeometry(72, 72), diskMat);
   disk.rotation.x = Math.PI / 2.35;
   group.add(disk);
   group.userData.disk = disk;
+  group.userData.diskMat = diskMat;
 
   return group;
 }
@@ -83,44 +75,91 @@ function buildBlackHole() {
 function buildMagnetar() {
   const group = new THREE.Group();
 
-  const core = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: createRadialGlowTexture(3),
-      color: 0xcfe0ff,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
+  // Estrela de nêutrons incandescente (HDR)
+  const star = new THREE.Mesh(
+    new THREE.SphereGeometry(1.9, 24, 20),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color('#e6f2ff').multiplyScalar(2.6),
       fog: false,
     }),
   );
-  core.scale.setScalar(7);
-  group.add(core);
-  group.userData.core = core;
+  group.add(star);
 
-  // anéis de pulso que se expandem e somem (reutilizados em ciclo)
+  // Jatos polares relativísticos opostos
+  const jetGeo = new THREE.ConeGeometry(2.2, 34, 20, 1, true);
+  const jetMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color('#9bc2ff').multiplyScalar(1.6) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      void main() {
+        float axial = pow(max(0.0001, vUv.y), 1.6) * smoothstep(1.0, 0.72, vUv.y);
+        float core = exp(-abs(vUv.x - 0.5) * 3.0);
+        gl_FragColor = vec4(uColor, axial * core * 0.34);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+
+  const jetAxis = new THREE.Group();
+  const jetTop = new THREE.Mesh(jetGeo, jetMat);
+  jetTop.position.y = 17;
+  jetTop.rotation.z = Math.PI;
+  const jetBottom = new THREE.Mesh(jetGeo, jetMat);
+  jetBottom.position.y = -17;
+  jetAxis.add(jetTop, jetBottom);
+  jetAxis.rotation.z = 0.42;
+  jetAxis.rotation.x = 0.25;
+  group.add(jetAxis);
+  group.userData.jetAxis = jetAxis;
+
+  const coreGlow = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: createRadialGlowTexture(2.6),
+      color: new THREE.Color('#b8d4ff').multiplyScalar(1.3),
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    }),
+  );
+  coreGlow.scale.setScalar(11);
+  group.add(coreGlow);
+  group.userData.core = coreGlow;
+
   group.userData.pulses = [];
   for (let i = 0; i < 2; i++) {
-    const pulse = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: createRadialGlowTexture(0.7),
-        color: 0x9fb8ff,
+    const pulse = new THREE.Mesh(
+      new THREE.RingGeometry(0.88, 1.0, 64),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color('#9fb8ff').multiplyScalar(1.25),
         transparent: true,
         opacity: 0,
+        side: THREE.DoubleSide,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
-        toneMapped: false,
         fog: false,
       }),
     );
     group.add(pulse);
-    group.userData.pulses.push({ sprite: pulse, phase: i * 0.5 });
+    group.userData.pulses.push({ mesh: pulse, phase: i * 0.5 });
   }
 
   return group;
 }
-
-const COMET_TAIL_POINTS = 26;
 
 function buildComet() {
   const group = new THREE.Group();
@@ -128,33 +167,40 @@ function buildComet() {
   const head = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: createRadialGlowTexture(2.4),
-      color: 0xd8ecff,
+      color: new THREE.Color('#e6f4ff').multiplyScalar(1.7),
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.95,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      toneMapped: false,
       fog: false,
     }),
   );
-  head.scale.setScalar(3);
+  head.scale.setScalar(3.4);
   group.add(head);
 
   const positions = new Float32Array(COMET_TAIL_POINTS * 3);
+  const progress = new Float32Array(COMET_TAIL_POINTS);
+  for (let i = 0; i < COMET_TAIL_POINTS; i++) {
+    progress[i] = i / (COMET_TAIL_POINTS - 1);
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('aProgress', new THREE.BufferAttribute(progress, 1));
+
   const tail = new THREE.Points(
     geometry,
-    new THREE.PointsMaterial({
-      map: createRadialGlowTexture(2.4),
-      color: 0x9fc6ee,
-      size: 2.2,
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: createRadialGlowTexture(2.2) },
+        uHeadColor: { value: new THREE.Color('#dff0ff').multiplyScalar(1.3) },
+        uTailColor: { value: new THREE.Color('#5a8fd6') },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio, RENDER.maxPixelRatio) },
+      },
+      vertexShader: COMET_VERTEX,
+      fragmentShader: COMET_FRAGMENT,
       transparent: true,
-      opacity: 0.5,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      sizeAttenuation: true,
-      toneMapped: false,
       fog: false,
     }),
   );
@@ -199,21 +245,43 @@ export class DeepSky {
     }
 
     scene.add(this.group);
+
+    this._onResize = () => {
+      const pr = Math.min(window.devicePixelRatio, RENDER.maxPixelRatio);
+      for (const c of this.comets) {
+        c.group.userData.tail.material.uniforms.uPixelRatio.value = pr;
+      }
+    };
+    window.addEventListener('resize', this._onResize);
   }
 
   _respawnComet(comet, scatter = false) {
     comet.pos.copy(randomUnitVector()).multiplyScalar(SKY_RADIUS * (scatter ? 0.4 + Math.random() * 0.5 : 0.95));
-    // direção tangencial ao céu, para o cometa "cruzar" o campo de visão
     const radial = comet.pos.clone().normalize();
     comet.dir.crossVectors(radial, randomUnitVector()).normalize();
     comet.speed = 5 + Math.random() * 7;
   }
 
+  applyExternalNoiseTexture(tex) {
+    if (tex && this.blackHole.userData.diskMat) {
+      this.blackHole.userData.diskMat.uniforms.uNoise.value = tex;
+    }
+  }
+
   dispose() {
-    [this.blackHole, this.magnetar, ...this.comets.map(c => c.group)].forEach((obj) => {
+    window.removeEventListener('resize', this._onResize);
+    const disposedGeos = new Set();
+    const disposedMats = new Set();
+    [this.blackHole, this.magnetar, ...this.comets.map((c) => c.group)].forEach((obj) => {
       obj.traverse((child) => {
-        if (child.geometry) child.geometry.dispose();
-        if (child.material) child.material.dispose();
+        if (child.geometry && !disposedGeos.has(child.geometry)) {
+          child.geometry.dispose();
+          disposedGeos.add(child.geometry);
+        }
+        if (child.material && !disposedMats.has(child.material)) {
+          child.material.dispose();
+          disposedMats.add(child.material);
+        }
       });
     });
     this.group.remove(...this.group.children);
@@ -222,20 +290,22 @@ export class DeepSky {
   update(cameraPosition, elapsed, dt) {
     this.group.position.copy(cameraPosition);
 
-    // buraco negro: rotação lenta do disco + cintilação do anel de fótons
-    this.blackHole.userData.disk.rotation.z += dt * 0.02;
+    // Buraco negro: turbulência animada no shader + orientação para a câmera
+    this.blackHole.userData.diskMat.uniforms.uTime.value = elapsed;
     this.blackHole.lookAt(cameraPosition);
 
-    // magnetar: núcleo respirando + pulsos periódicos que se expandem
+    // Magnetar: precessão lenta dos jatos + pulsos periódicos
     const beat = 0.85 + 0.15 * Math.sin(elapsed * 2.1);
-    this.magnetar.userData.core.scale.setScalar(7 * beat);
+    this.magnetar.userData.core.scale.setScalar(11 * beat);
+    this.magnetar.userData.jetAxis.rotation.y = elapsed * 0.32;
     for (const pulse of this.magnetar.userData.pulses) {
-      const t = ((elapsed * 0.14 + pulse.phase) % 1);
-      pulse.sprite.scale.setScalar(6 + t * 52);
-      pulse.sprite.material.opacity = 0.28 * (1 - t) * (1 - t);
+      const t = (elapsed * 0.14 + pulse.phase) % 1;
+      pulse.mesh.scale.setScalar(3.5 + t * 28);
+      pulse.mesh.lookAt(cameraPosition);
+      pulse.mesh.material.opacity = 0.34 * (1 - t) * (1 - t);
     }
 
-    // cometas: avançam devagar; ao sair do domo, renascem noutro ponto
+    // Cometas com cauda afilada
     for (const comet of this.comets) {
       comet.pos.addScaledVector(comet.dir, comet.speed * dt);
       if (comet.pos.length() > SKY_RADIUS * COMET_RESPAWN_MARGIN) this._respawnComet(comet);
@@ -243,7 +313,7 @@ export class DeepSky {
 
       const tailAttr = comet.group.userData.tail.geometry.getAttribute('position');
       for (let i = 0; i < COMET_TAIL_POINTS; i++) {
-        const back = (i + 1) * 1.7;
+        const back = (i + 1) * 1.45;
         tailAttr.array[i * 3] = -comet.dir.x * back;
         tailAttr.array[i * 3 + 1] = -comet.dir.y * back;
         tailAttr.array[i * 3 + 2] = -comet.dir.z * back;

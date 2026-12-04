@@ -52,11 +52,22 @@ export const PLAYER = {
 
 export const CAMERA = {
   fov: 62,
-  near: 0.1,
+  near: 0.45,
   far: WORLD.chunkSize * (WORLD.loadRadius + 2),
-  followDistance: 14,
-  followHeight: 1.4,
-  followDamp: 3.2,
+  followDistance: 8.2,
+  followHeight: 1.15,
+  followDamp: 4.2,
+  bankMax: 0.24,
+  bankDamp: 5.0,
+};
+
+export const RENDER = {
+  maxPixelRatio: 2,
+  exposure: 1.08,
+  bloomStrength: 0.68,
+  bloomHushed: 0.32,
+  bloomRadius: 0.52,
+  bloomThreshold: 0.85,
 };
 
 export const DISORIENT = {

@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { WORLD } from '../constants.js';
 import { mulberry32, chunkSeed } from '../core/Rng.js';
 import { randInt } from '../utils/MathUtils.js';
-import { createNebulaCloud } from './NebulaClouds.js';
+import { createNebulaCloud, disposeNebulaCloud } from './NebulaClouds.js';
 import { Relic } from './Relics.js';
 import { Shockwave } from './Shockwaves.js';
 import { BlackHole } from './BlackHole.js';
 import { Magnetar } from './Magnetar.js';
+import { assetLoader } from '../assets/AssetLoader.js';
 
 function chunkKey(cx, cy, cz) {
   return `${cx}|${cy}|${cz}`;
@@ -27,6 +28,7 @@ export class ChunkManager {
     const origin = new THREE.Vector3(cx * size, cy * size, cz * size);
 
     const group = new THREE.Group();
+    const nebulas = [];
     const relics = [];
     const shockwaves = [];
     let blackHole = null;
@@ -41,6 +43,7 @@ export class ChunkManager {
         origin.z + rng() * size,
       );
       group.add(cloud);
+      nebulas.push(cloud);
     }
 
     const relicCount = randInt(rng, WORLD.relicsPerChunk.min, WORLD.relicsPerChunk.max);
@@ -86,19 +89,33 @@ export class ChunkManager {
       group.add(magnetar.object3D);
     }
 
+    // Se public/models/props/asteroid-01.glb existir, instancia fragmentos espaciais via InstancedMesh
+    const propsMesh = assetLoader.createChunkPropsInstancedMesh(rng, origin, size, 12);
+    if (propsMesh) {
+      group.add(propsMesh);
+    }
+
     this.scene.add(group);
-    return { group, relics, shockwaves, blackHole, magnetar };
+    return { group, nebulas, relics, shockwaves, blackHole, magnetar, propsMesh };
   }
 
   _disposeChunk(chunk) {
+    chunk.nebulas.forEach((n) => disposeNebulaCloud(n));
     chunk.relics.forEach((r) => r.dispose());
     chunk.shockwaves.forEach((s) => s.dispose());
     if (chunk.blackHole) chunk.blackHole.dispose();
     if (chunk.magnetar) chunk.magnetar.dispose();
+    if (chunk.propsMesh) chunk.propsMesh.dispose();
     this.scene.remove(chunk.group);
   }
 
-  update(dt, elapsed, playerPosition, playerPrevPosition) {
+  // Reinicia chunks ativos (ex.: quando novos modelos .glb externos terminam de carregar)
+  rebuildChunks() {
+    this.dispose();
+    this.currentKey = null;
+  }
+
+  update(dt, elapsed, playerPosition, playerPrevPosition, cameraPosition = playerPosition) {
     const size = WORLD.chunkSize;
     const cx = Math.floor(playerPosition.x / size);
     const cy = Math.floor(playerPosition.y / size);
@@ -143,11 +160,11 @@ export class ChunkManager {
         sw.update(dt, elapsed);
       }
       if (chunk.blackHole) {
-        chunk.blackHole.update(dt, elapsed, playerPosition);
+        chunk.blackHole.update(dt, elapsed, cameraPosition);
         this.activeBlackHoles.push(chunk.blackHole);
       }
       if (chunk.magnetar) {
-        chunk.magnetar.update(dt, elapsed, playerPosition);
+        chunk.magnetar.update(dt, elapsed);
         this.activeMagnetars.push(chunk.magnetar);
       }
     }

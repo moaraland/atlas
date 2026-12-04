@@ -1,10 +1,9 @@
 import * as THREE from 'three';
+import { createFbmNoiseTexture } from '../utils/ProceduralTextures.js';
+import { assetLoader } from '../assets/AssetLoader.js';
 
-// Fitas aurorais: cortinas de luz serpenteando ao longe, como se os corpos
-// celestes (magnetar, buraco negro) tingissem o espaço-tempo ao redor.
-// Cada fita é um plano longo cujos vértices ondulam no vertex shader; o
-// fragment shader faz o gradiente vertical, as bandas fluindo e o fade das
-// pontas. Tudo aditivo e discreto — cenário, não protagonista.
+// Fitas aurorais com subdivisão vertical e estrias orgânicas via FBM,
+// tingindo suavemente o horizonte espacial ao longe.
 
 const VERTEX_SHADER = /* glsl */ `
   uniform float uTime;
@@ -15,10 +14,11 @@ const VERTEX_SHADER = /* glsl */ `
     vUv = uv;
     vec3 pos = position;
     float along = uv.x * 6.2831;
-    // serpenteia em duas frequências, como uma cortina ao vento solar
-    pos.y += sin(along * 1.7 + uTime * 0.22 + uPhase) * uWaveAmp;
-    pos.z += cos(along * 1.1 - uTime * 0.13 + uPhase * 2.0) * uWaveAmp * 0.7;
-    pos.y += sin(along * 4.3 - uTime * 0.31 + uPhase) * uWaveAmp * 0.25;
+    // Cortina serpenteando com leve inclinação no topo (efeito vento solar)
+    float sway = sin(along * 1.7 + uTime * 0.22 + uPhase) * uWaveAmp;
+    float shear = uv.y * sin(along * 2.3 - uTime * 0.16 + uPhase) * (uWaveAmp * 0.35);
+    pos.y += sway + sin(along * 4.3 - uTime * 0.31 + uPhase) * uWaveAmp * 0.22;
+    pos.z += cos(along * 1.1 - uTime * 0.13 + uPhase * 2.0) * uWaveAmp * 0.7 + shear;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
   }
 `;
@@ -29,36 +29,43 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uColorA;
   uniform vec3 uColorB;
   uniform float uOpacity;
+  uniform sampler2D uNoise;
   varying vec2 vUv;
   void main() {
-    // gradiente vertical: base mais viva, topo dissolvendo (cortina auroral)
-    float vertical = pow(1.0 - vUv.y, 1.6) * smoothstep(0.0, 0.12, vUv.y);
-    // fade suave nas duas pontas da fita
-    float ends = smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
-    // bandas de luz fluindo lentamente ao longo da fita
-    float bands = 0.6
-      + 0.4 * sin(vUv.x * 21.0 - uTime * 0.5 + uPhase)
-      * sin(vUv.x * 7.0 + uTime * 0.23);
-    vec3 color = mix(uColorA, uColorB, vUv.y + 0.25 * sin(vUv.x * 9.0 + uTime * 0.15));
+    // Gradiente vertical: base brilhante e viva, topo dissolvendo no vazio
+    float vertical = pow(max(0.0001, 1.0 - vUv.y), 1.75) * smoothstep(0.0, 0.14, vUv.y);
+    float ends = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+
+    // Estrias verticais orgânicas (raios aurorais) amostradas no FBM
+    float n1 = texture2D(uNoise, vec2(vUv.x * 3.5 - uTime * 0.018 + uPhase * 0.1, vUv.y * 0.35)).r;
+    float n2 = texture2D(uNoise, vec2(vUv.x * 7.5 + uTime * 0.012, vUv.y * 0.6 - uTime * 0.02)).g;
+    float rays = smoothstep(0.22, 0.85, n1 * 0.62 + n2 * 0.45);
+    float bands = 0.55 + 0.65 * rays;
+
+    vec3 color = mix(uColorA, uColorB, clamp(vUv.y * 1.15 + (n1 - 0.5) * 0.3, 0.0, 1.0));
+    // Leve reforço HDR na crista inferior da cortina
+    float baseCrest = max(0.0, 1.0 - vUv.y * 2.2);
+    color *= 1.0 + baseCrest * baseCrest * 0.65 * rays;
+
     gl_FragColor = vec4(color, vertical * ends * bands * uOpacity);
   }
 `;
 
 const RIBBONS = [
   {
-    colorA: '#3fd9a4', colorB: '#3f8fd9', // verde -> azul (aurora clássica)
+    colorA: '#3fd9a4', colorB: '#3f8fd9',
     dir: new THREE.Vector3(-0.55, 0.42, 0.72), roll: 0.4,
-    length: 760, height: 110, dist: 0.86, waveAmp: 34, opacity: 0.34, phase: 0,
+    length: 760, height: 120, dist: 0.86, waveAmp: 34, opacity: 0.36, phase: 0,
   },
   {
-    colorA: '#8f5cd9', colorB: '#d95ca8', // violeta -> rosa (eco do magnetar)
+    colorA: '#8f5cd9', colorB: '#d95ca8',
     dir: new THREE.Vector3(0.75, 0.3, 0.58), roll: -0.7,
-    length: 620, height: 85, dist: 0.94, waveAmp: 26, opacity: 0.26, phase: 2.4,
+    length: 620, height: 95, dist: 0.94, waveAmp: 26, opacity: 0.28, phase: 2.4,
   },
   {
-    colorA: '#3fbcd9', colorB: '#5c74d9', // ciano -> índigo
+    colorA: '#3fbcd9', colorB: '#5c74d9',
     dir: new THREE.Vector3(0.1, -0.48, -0.87), roll: 1.1,
-    length: 700, height: 95, dist: 0.9, waveAmp: 30, opacity: 0.22, phase: 4.4,
+    length: 700, height: 105, dist: 0.9, waveAmp: 30, opacity: 0.24, phase: 4.4,
   },
 ];
 
@@ -68,9 +75,10 @@ export class Auroras {
   constructor(scene) {
     this.group = new THREE.Group();
     this.materials = [];
+    const noiseTex = assetLoader.getFxTexture('noiseFbm') || createFbmNoiseTexture(256);
 
     for (const spec of RIBBONS) {
-      const geometry = new THREE.PlaneGeometry(spec.length, spec.height, 96, 1);
+      const geometry = new THREE.PlaneGeometry(spec.length, spec.height, 112, 14);
       const material = new THREE.ShaderMaterial({
         uniforms: {
           uTime: { value: 0 },
@@ -79,6 +87,7 @@ export class Auroras {
           uColorA: { value: new THREE.Color(spec.colorA) },
           uColorB: { value: new THREE.Color(spec.colorB) },
           uOpacity: { value: spec.opacity },
+          uNoise: { value: noiseTex },
         },
         vertexShader: VERTEX_SHADER,
         fragmentShader: FRAGMENT_SHADER,
@@ -86,7 +95,6 @@ export class Auroras {
         depthWrite: false,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
-        toneMapped: false,
         fog: false,
       });
       this.materials.push(material);
@@ -100,6 +108,13 @@ export class Auroras {
     }
 
     scene.add(this.group);
+  }
+
+  applyExternalNoiseTexture(tex) {
+    if (!tex) return;
+    for (const m of this.materials) {
+      m.uniforms.uNoise.value = tex;
+    }
   }
 
   dispose() {

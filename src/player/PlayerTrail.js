@@ -1,120 +1,206 @@
 import * as THREE from 'three';
-import { createRadialGlowTexture } from '../utils/ProceduralTextures.js';
 import { PALETTE } from '../constants.js';
 
-const VERTEX_SHADER = /* glsl */ `
+// Rastro contínuo em fita 3D (camera-facing ribbon) com gradiente HDR:
+// elimina o aspecto pontilhado em curvas rápidas e afina suavemente até desaparecer.
+
+const NODE_COUNT = 84;
+const MIN_STEP_DIST = 0.22;
+const BASE_LIFETIME = 0.85;
+const SURGE_LIFETIME = 1.55;
+
+const RIBBON_VERTEX = /* glsl */ `
+  attribute vec3 aTangent;
+  attribute float aSide;
   attribute float aAge;
-  attribute float aBaseSize;
   uniform float uLifeTime;
-  varying float vAlpha;
+  uniform float uBaseWidth;
+  varying float vLife;
+  varying float vSide;
+
   void main() {
     float t = clamp(aAge / uLifeTime, 0.0, 1.0);
-    vAlpha = 1.0 - t;
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    float size = aBaseSize * (0.25 + 0.75 * vAlpha);
-    gl_PointSize = size * (260.0 / -mvPosition.z);
-    gl_Position = projectionMatrix * mvPosition;
+    vLife = 1.0 - t;
+    vSide = aSide;
+
+    vec4 mvCenter = modelViewMatrix * vec4(position, 1.0);
+    vec3 viewTangent = normalize((modelViewMatrix * vec4(aTangent, 0.0)).xyz + vec3(0.0, 0.0, 0.0001));
+    vec3 viewDir = normalize(-mvCenter.xyz);
+    vec3 perp = normalize(cross(viewDir, viewTangent));
+
+    // Afila na ponta antiga e também suaviza o nascimento logo atrás da sonda
+    float taper = pow(max(0.0001, vLife), 1.35) * smoothstep(0.0, 0.06, t + 0.03);
+    mvCenter.xyz += perp * aSide * uBaseWidth * taper;
+
+    gl_Position = projectionMatrix * mvCenter;
   }
 `;
 
-const FRAGMENT_SHADER = /* glsl */ `
-  uniform sampler2D uMap;
-  uniform vec3 uColor;
-  varying float vAlpha;
+const RIBBON_FRAGMENT = /* glsl */ `
+  uniform vec3 uHotColor;
+  uniform vec3 uTailColor;
+  uniform float uSurge;
+  varying float vLife;
+  varying float vSide;
+
   void main() {
-    vec4 tex = texture2D(uMap, gl_PointCoord);
-    gl_FragColor = vec4(uColor, tex.a * vAlpha * vAlpha);
+    if (vLife <= 0.001) discard;
+    // Perfil transversal gaussiano: centro incandescente e bordas difusas sem serrilhado
+    float core = exp(-vSide * vSide * 3.6);
+    vec3 col = mix(uTailColor, uHotColor * (1.15 + uSurge * 0.85), pow(max(0.0001, vLife), 1.6) * core);
+    float alpha = core * vLife * vLife * (0.62 + uSurge * 0.28);
+    gl_FragColor = vec4(col, alpha);
   }
 `;
-
-const MAX_POINTS = 220;
-const BASE_LIFETIME = 0.9;
-const SURGE_LIFETIME = 1.7;
-const EMIT_SPACING = 0.4; // distância entre pontos emitidos (unidades de mundo)
 
 export class PlayerTrail {
   constructor(scene) {
-    const positions = new Float32Array(MAX_POINTS * 3);
-    const ages = new Float32Array(MAX_POINTS).fill(9999);
-    const baseSizes = new Float32Array(MAX_POINTS);
-    for (let i = 0; i < MAX_POINTS; i++) baseSizes[i] = 0.55 + Math.random() * 0.35;
+    this.scene = scene;
+    this.nodes = [];
+    for (let i = 0; i < NODE_COUNT; i++) {
+      this.nodes.push({
+        pos: new THREE.Vector3(),
+        age: 9999,
+      });
+    }
+    this.initialized = false;
+    this.lifeTime = BASE_LIFETIME;
+    this.surgeFactor = 0;
+
+    const vertCount = NODE_COUNT * 2;
+    const positions = new Float32Array(vertCount * 3);
+    const tangents = new Float32Array(vertCount * 3);
+    const sides = new Float32Array(vertCount);
+    const ages = new Float32Array(vertCount).fill(9999);
+
+    for (let i = 0; i < NODE_COUNT; i++) {
+      sides[i * 2] = -1;
+      sides[i * 2 + 1] = 1;
+      tangents[i * 6 + 2] = -1;
+      tangents[i * 6 + 5] = -1;
+    }
+
+    const indices = [];
+    for (let i = 0; i < NODE_COUNT - 1; i++) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, b, c, b, d, c);
+    }
 
     this.geometry = new THREE.BufferGeometry();
+    this.geometry.setIndex(indices);
     this.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.geometry.setAttribute('aTangent', new THREE.BufferAttribute(tangents, 3));
+    this.geometry.setAttribute('aSide', new THREE.BufferAttribute(sides, 1));
     this.geometry.setAttribute('aAge', new THREE.BufferAttribute(ages, 1));
-    this.geometry.setAttribute('aBaseSize', new THREE.BufferAttribute(baseSizes, 1));
 
     this.material = new THREE.ShaderMaterial({
       uniforms: {
-        uMap: { value: createRadialGlowTexture(2.4) },
-        uColor: { value: new THREE.Color(PALETTE.trail) },
         uLifeTime: { value: BASE_LIFETIME },
+        uBaseWidth: { value: 0.24 },
+        uHotColor: { value: new THREE.Color('#dff4ff') },
+        uTailColor: { value: new THREE.Color(PALETTE.trail) },
+        uSurge: { value: 0 },
       },
-      vertexShader: VERTEX_SHADER,
-      fragmentShader: FRAGMENT_SHADER,
+      vertexShader: RIBBON_VERTEX,
+      fragmentShader: RIBBON_FRAGMENT,
       transparent: true,
       depthWrite: false,
+      side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
+      fog: false,
     });
 
-    this.points = new THREE.Points(this.geometry, this.material);
-    this.points.frustumCulled = false;
-    scene.add(this.points);
+    this.mesh = new THREE.Mesh(this.geometry, this.material);
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
 
-    this.head = 0;
-    this.scene = scene;
-    this.lifeTime = BASE_LIFETIME;
-    this.lastEmitPos = null;
+    this._tmpTangent = new THREE.Vector3();
   }
 
-  _emit(x, y, z) {
-    const posAttr = this.geometry.getAttribute('position');
-    const ageAttr = this.geometry.getAttribute('aAge');
-    posAttr.array[this.head * 3] = x;
-    posAttr.array[this.head * 3 + 1] = y;
-    posAttr.array[this.head * 3 + 2] = z;
-    ageAttr.array[this.head] = 0;
-    this.head = (this.head + 1) % MAX_POINTS;
+  _pushNode(position) {
+    // Move o nó mais antigo para o topo e evita alocações por frame
+    const recycled = this.nodes.pop();
+    recycled.pos.copy(position);
+    recycled.age = 0;
+    this.nodes.unshift(recycled);
   }
 
   update(dt, position, surging) {
-    const posAttr = this.geometry.getAttribute('position');
-    const ageAttr = this.geometry.getAttribute('aAge');
-
-    for (let i = 0; i < MAX_POINTS; i++) {
-      ageAttr.array[i] += dt;
+    if (!this.initialized) {
+      for (const n of this.nodes) {
+        n.pos.copy(position);
+        n.age = 9999;
+      }
+      this.nodes[0].age = 0;
+      this.initialized = true;
     }
 
-    // emite pontos interpolados ao longo do trajeto percorrido no frame,
-    // para o rastro não virar um pontilhado em alta velocidade
-    if (this.lastEmitPos === null) {
-      this.lastEmitPos = position.clone();
-      this._emit(position.x, position.y, position.z);
+    for (const n of this.nodes) {
+      n.age += dt;
+    }
+
+    const headDist = this.nodes[0].pos.distanceTo(position);
+    if (headDist >= MIN_STEP_DIST) {
+      this._pushNode(position);
     } else {
-      const from = this.lastEmitPos;
-      const dx = position.x - from.x;
-      const dy = position.y - from.y;
-      const dz = position.z - from.z;
-      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      const steps = Math.min(24, Math.floor(dist / EMIT_SPACING));
-      for (let s = 1; s <= steps; s++) {
-        const t = s / steps;
-        this._emit(from.x + dx * t, from.y + dy * t, from.z + dz * t);
-      }
-      if (steps > 0) this.lastEmitPos.copy(position);
+      this.nodes[0].pos.copy(position);
+      this.nodes[0].age = 0;
     }
 
     const targetLife = surging ? SURGE_LIFETIME : BASE_LIFETIME;
     this.lifeTime += (targetLife - this.lifeTime) * Math.min(1, dt * 4);
+    this.surgeFactor += ((surging ? 1 : 0) - this.surgeFactor) * Math.min(1, dt * 6);
+
     this.material.uniforms.uLifeTime.value = this.lifeTime;
+    this.material.uniforms.uSurge.value = this.surgeFactor;
+    this.material.uniforms.uBaseWidth.value = 0.22 + this.surgeFactor * 0.14;
+
+    const posAttr = this.geometry.getAttribute('position');
+    const tanAttr = this.geometry.getAttribute('aTangent');
+    const ageAttr = this.geometry.getAttribute('aAge');
+
+    for (let i = 0; i < NODE_COUNT; i++) {
+      const curr = this.nodes[i];
+      const prev = this.nodes[Math.max(0, i - 1)];
+      const next = this.nodes[Math.min(NODE_COUNT - 1, i + 1)];
+
+      this._tmpTangent.subVectors(prev.pos, next.pos);
+      if (this._tmpTangent.lengthSq() < 0.00001) {
+        this._tmpTangent.set(0, 0, -1);
+      } else {
+        this._tmpTangent.normalize();
+      }
+
+      const pBase = i * 6;
+      posAttr.array[pBase] = curr.pos.x;
+      posAttr.array[pBase + 1] = curr.pos.y;
+      posAttr.array[pBase + 2] = curr.pos.z;
+      posAttr.array[pBase + 3] = curr.pos.x;
+      posAttr.array[pBase + 4] = curr.pos.y;
+      posAttr.array[pBase + 5] = curr.pos.z;
+
+      tanAttr.array[pBase] = this._tmpTangent.x;
+      tanAttr.array[pBase + 1] = this._tmpTangent.y;
+      tanAttr.array[pBase + 2] = this._tmpTangent.z;
+      tanAttr.array[pBase + 3] = this._tmpTangent.x;
+      tanAttr.array[pBase + 4] = this._tmpTangent.y;
+      tanAttr.array[pBase + 5] = this._tmpTangent.z;
+
+      ageAttr.array[i * 2] = curr.age;
+      ageAttr.array[i * 2 + 1] = curr.age;
+    }
 
     posAttr.needsUpdate = true;
+    tanAttr.needsUpdate = true;
     ageAttr.needsUpdate = true;
   }
 
   dispose() {
     this.geometry.dispose();
     this.material.dispose();
-    this.scene.remove(this.points);
+    this.scene.remove(this.mesh);
   }
 }

@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import './style.css';
+import { RENDER } from './constants.js';
 import { createSceneSetup } from './world/SceneSetup.js';
 import { Starfield } from './world/Starfield.js';
+import { SpiralGalaxies } from './world/SpiralGalaxies.js';
 import { DeepSky } from './world/DeepSky.js';
 import { Auroras } from './world/Auroras.js';
+import { PassingComets } from './world/PassingComets.js';
 import { InputManager } from './core/InputManager.js';
 import { PlayerController } from './player/PlayerController.js';
 import { PlayerTrail } from './player/PlayerTrail.js';
@@ -24,6 +27,7 @@ import { PoeticText } from './ui/PoeticText.js';
 import { CollectionPanel } from './ui/CollectionPanel.js';
 import { StarChart } from './ui/StarChart.js';
 import { getZoneName, getZoneDistance } from './world/ZoneNaming.js';
+import { assetLoader } from './assets/AssetLoader.js';
 
 const canvas = document.getElementById('scene');
 if (!canvas) throw new Error('Elemento #scene não encontrado no HTML');
@@ -33,10 +37,12 @@ if (!hudRoot) throw new Error('Elemento #hud-root não encontrado no HTML');
 const bus = new EventBus();
 const state = new GameState(bus);
 
-const { scene, camera, renderer } = createSceneSetup(canvas);
+const { scene, camera, renderer, updateLightingFocus } = createSceneSetup(canvas);
 const starfield = new Starfield(scene, 42);
+const spiralGalaxies = new SpiralGalaxies(scene, 108);
 const deepSky = new DeepSky(scene);
 const auroras = new Auroras(scene);
+const passingComets = new PassingComets(scene);
 const input = new InputManager(canvas, bus);
 const player = new PlayerController(scene, camera, input);
 const trail = new PlayerTrail(scene);
@@ -55,14 +61,16 @@ const sfx = new Sfx(audio, bus);
 
 new PoeticText(hudRoot, bus);
 new CollectionPanel(hudRoot, bus, state);
-const starChart = new StarChart(hudRoot, bus);
+new StarChart(hudRoot, bus);
 
-// Q (silêncio) suaviza também o brilho da cena, não só o volume
-bus.on('hush-changed', (hushed) => postFX.setBloomTarget(hushed ? 0.45 : 0.85));
+// Q (silêncio) suaviza também o brilho HDR da cena, não só o volume
+bus.on('hush-changed', (hushed) =>
+  postFX.setBloomTarget(hushed ? RENDER.bloomHushed : RENDER.bloomStrength),
+);
 
 let running = false;
 let wasSurging = false;
-new StartScreen(hudRoot, () => {
+const startScreen = new StartScreen(hudRoot, () => {
   running = true;
   hud.show();
   radar.show();
@@ -71,6 +79,38 @@ new StartScreen(hudRoot, () => {
   updateZoneLabel();
   canvas.requestPointerLock();
 });
+
+// Carrega silenciosamente quaisquer assets externos presentes em public/ e aplica com fallback
+assetLoader
+  .loadOptionalAssets(renderer, (progress, loadedCount, totalFound) => {
+    startScreen.setLoadingProgress(progress, loadedCount, totalFound);
+  })
+  .then((summary) => {
+    if (!summary || summary.loadedCount === 0) return;
+
+    const envTex = assetLoader.getEnvironmentTexture();
+    if (envTex) {
+      scene.environment = envTex;
+    }
+
+    const playerModel = assetLoader.instantiateModel('player', 1.1);
+    if (playerModel) {
+      player.applyExternalModel(playerModel);
+    }
+
+    const starTex = assetLoader.getFxTexture('starFlare');
+    if (starTex) starfield.applyExternalStarTexture(starTex);
+
+    const noiseTex = assetLoader.getFxTexture('noiseFbm');
+    if (noiseTex) {
+      auroras.applyExternalNoiseTexture(noiseTex);
+      deepSky.applyExternalNoiseTexture(noiseTex);
+      spiralGalaxies.applyExternalNoiseTexture(noiseTex);
+      passingComets.applyExternalNoiseTexture(noiseTex);
+    }
+
+    chunkManager.rebuildChunks();
+  });
 
 const clock = new THREE.Clock();
 let zoneTimer = 0;
@@ -109,7 +149,15 @@ function animate() {
     }
   }
 
-  const collected = chunkManager.update(dt, elapsed, player.position, player.prevPosition);
+  updateLightingFocus(player.position);
+
+  const collected = chunkManager.update(
+    dt,
+    elapsed,
+    player.position,
+    player.prevPosition,
+    camera.position,
+  );
   if (running) {
     collected.forEach((relic) => state.collectRelic(relic));
     const relics = chunkManager.getActiveRelics();
@@ -118,13 +166,16 @@ function animate() {
     const magnetars = chunkManager.getActiveMagnetars();
     radar.update(player.position, player.getForward(), relics, shockwaves, blackHoles, magnetars);
     bus.emit('starchart-data', {
-      relics, shockwaves, blackHoles, magnetars,
+      relics,
+      shockwaves,
+      blackHoles,
+      magnetars,
       playerPos: player.position,
       forward: player.getForward(),
     });
 
     if (!disoriented.active) {
-      for (const sw of chunkManager.getActiveShockwaves()) {
+      for (const sw of shockwaves) {
         if (sw.checkCollision(player.position, player.prevPosition)) {
           disoriented.trigger();
           break;
@@ -140,9 +191,11 @@ function animate() {
   const ripple = disoriented.getShockRipple();
   postFX.setShockRipple(ripple.radius, ripple.amplitude);
 
-  starfield.update(camera.position, elapsed);
+  starfield.update(camera.position, elapsed, player.position, player.getSpeedRatio());
+  spiralGalaxies.update(camera.position, elapsed);
   deepSky.update(camera.position, elapsed, dt);
   auroras.update(camera.position, elapsed);
+  passingComets.update(dt, elapsed, player.position);
 
   postFX.render(dt, elapsed);
 }
@@ -155,6 +208,9 @@ window.__deriva = {
   state,
   chunkManager,
   disoriented,
+  assetLoader,
+  spiralGalaxies,
+  passingComets,
   goToNearestShockwave() {
     const sws = chunkManager.getActiveShockwaves();
     if (sws.length === 0) return 'nenhuma shockwave ativa';

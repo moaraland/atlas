@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createRadialGlowTexture } from '../utils/ProceduralTextures.js';
+import { createAccretionDiskMaterial, createEventHorizonMaterial } from './AccretionShader.js';
 
 export class BlackHole {
   constructor(rng, position) {
@@ -15,79 +16,70 @@ export class BlackHole {
   _buildVisual(rng) {
     const group = new THREE.Group();
 
-    const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(6, 48),
-      new THREE.MeshBasicMaterial({ color: 0x000000, fog: false, toneMapped: false }),
+    // Horizonte de eventos esférico real (3D) com borda Fresnel incandescente
+    const horizon = new THREE.Mesh(
+      new THREE.SphereGeometry(6.0, 40, 32),
+      createEventHorizonMaterial({ rimColor: '#ffe6c2', rimIntensity: 3.0 }),
     );
-    group.add(shadow);
+    group.add(horizon);
 
-    const photonRing = new THREE.Mesh(
-      new THREE.RingGeometry(6.1, 7.0, 72),
-      new THREE.MeshBasicMaterial({
-        color: 0xffe9c9,
-        transparent: true,
-        opacity: 0.5,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-        fog: false,
-      }),
-    );
-    group.add(photonRing);
-    group.userData.photonRing = photonRing;
-
+    // Halo gravitacional azul-âmbar suave ao redor da singularidade
     const glow = new THREE.Sprite(
       new THREE.SpriteMaterial({
-        map: createRadialGlowTexture(2),
-        color: 0x4a6c8f,
+        map: createRadialGlowTexture(2.0),
+        color: new THREE.Color('#6f96c9'),
         transparent: true,
-        opacity: 0.2,
+        opacity: 0.24,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
-        toneMapped: false,
         fog: false,
       }),
     );
-    glow.scale.setScalar(22);
+    glow.scale.setScalar(28);
     group.add(glow);
     group.userData.glow = glow;
 
-    const accretionDisk = new THREE.Mesh(
-      new THREE.PlaneGeometry(20, 20),
-      new THREE.MeshBasicMaterial({
-        color: 0x8a5a3a,
-        transparent: true,
-        opacity: 0.15,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-        fog: false,
-      }),
-    );
-    accretionDisk.rotation.x = Math.PI / 2.8;
+    // Disco de acreção turbulento em espiral (corrige o antigo plano marrom sem textura)
+    const diskMat = createAccretionDiskMaterial({
+      innerRadius: 0.31,
+      outerRadius: 0.98,
+      opacity: 0.94,
+    });
+    const accretionDisk = new THREE.Mesh(new THREE.PlaneGeometry(42, 42), diskMat);
+    accretionDisk.rotation.x = Math.PI / 2.65;
+    accretionDisk.rotation.z = (rng() - 0.5) * 0.5;
     group.add(accretionDisk);
     group.userData.disk = accretionDisk;
+    group.userData.diskMat = diskMat;
 
-    group.rotation.x = (rng() - 0.5) * 0.3;
-    group.rotation.y = rng() * Math.PI * 2;
+    // Segundo anel secundário simulando a imagem dobrada do disco pela lente gravitacional
+    const lensedRingMat = createAccretionDiskMaterial({
+      innerRadius: 0.33,
+      outerRadius: 0.62,
+      opacity: 0.45,
+    });
+    const lensedRing = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), lensedRingMat);
+    lensedRing.rotation.x = 0.14;
+    group.add(lensedRing);
+    group.userData.lensedRingMat = lensedRingMat;
+
     return group;
   }
 
-  update(dt, elapsed, playerPosition) {
+  update(dt, elapsed, viewPosition) {
     this.object3D.position.copy(this.position);
 
-    const rotSpeed = 0.015 + 0.01 * Math.sin(elapsed * 0.1);
-    this.object3D.userData.photonRing.rotation.z += dt * rotSpeed;
-    this.object3D.userData.disk.rotation.z += dt * rotSpeed * 0.6;
-    this.object3D.userData.disk.rotation.x = Math.PI / 2.8 + 0.08 * Math.sin(elapsed * 0.07);
+    this.object3D.userData.diskMat.uniforms.uTime.value = elapsed;
+    this.object3D.userData.lensedRingMat.uniforms.uTime.value = elapsed * 1.15;
+    this.object3D.userData.disk.rotation.x = Math.PI / 2.65 + 0.06 * Math.sin(elapsed * 0.11);
 
-    const pulse = 0.85 + 0.15 * Math.sin(elapsed * 0.3);
-    this.object3D.userData.glow.scale.setScalar(22 * pulse);
-    this.object3D.userData.glow.material.opacity = 0.15 + 0.1 * Math.sin(elapsed * 0.3);
+    const pulse = 0.88 + 0.12 * Math.sin(elapsed * 0.35);
+    this.object3D.userData.glow.scale.setScalar(28 * pulse);
+    this.object3D.userData.glow.material.opacity = 0.18 + 0.08 * Math.sin(elapsed * 0.35);
 
-    this.object3D.lookAt(playerPosition);
+    if (viewPosition) {
+      this.object3D.lookAt(viewPosition);
+    }
   }
 
   getPull(playerPosition) {

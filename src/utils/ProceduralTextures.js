@@ -2,9 +2,47 @@ import * as THREE from 'three';
 
 const cache = new Map();
 
-// Textura radial branca -> transparente, reutilizável para estrelas,
-// partículas do rastro, halos de relíquias e nebulosas (a cor final vem do
-// material/tint, não da textura).
+function hash2(x, y, seed = 17) {
+  const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
+function valueNoise(x, y, period, seed) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+
+  const x0 = ((xi % period) + period) % period;
+  const y0 = ((yi % period) + period) % period;
+  const x1 = (x0 + 1) % period;
+  const y1 = (y0 + 1) % period;
+
+  const a = hash2(x0, y0, seed);
+  const b = hash2(x1, y0, seed);
+  const c = hash2(x0, y1, seed);
+  const d = hash2(x1, y1, seed);
+
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+function fbmTileable(u, v, baseFreq = 4, octaves = 5, seed = 17) {
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  let freq = baseFreq;
+  for (let i = 0; i < octaves; i++) {
+    sum += amp * valueNoise(u * freq, v * freq, freq, seed + i * 13);
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return sum / norm;
+}
+
+// Textura radial branca -> transparente reutilizável para estrelas, partículas e halos.
 export function createRadialGlowTexture(exponent = 2, size = 128) {
   const key = `glow-${exponent}-${size}`;
   if (cache.has(key)) return cache.get(key);
@@ -36,31 +74,75 @@ export function createRadialGlowTexture(exponent = 2, size = 128) {
   return texture;
 }
 
-// Textura de nebulosa: gradiente radial suave com ruído leve para não
-// parecer um círculo perfeito.
-export function createNebulaTexture(size = 512) {
-  const key = `nebula-${size}`;
+// Textura FBM tileável (seamless) usada como fallback procedural para shaders
+// volumétricos quando public/textures/fx/noise-fbm.png não está presente.
+export function createFbmNoiseTexture(size = 256) {
+  const key = `fbm-${size}`;
+  if (cache.has(key)) return cache.get(key);
+
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const v = y / size;
+      const n1 = fbmTileable(u, v, 4, 5, 11);
+      const n2 = fbmTileable(u + 0.37, v + 0.61, 6, 4, 47);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round(n1 * 255);
+      data[idx + 1] = Math.round(n2 * 255);
+      data[idx + 2] = Math.round((0.5 * n1 + 0.5 * n2) * 255);
+      data[idx + 3] = 255;
+    }
+  }
+
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  cache.set(key, texture);
+  return texture;
+}
+
+// Textura orgânica de nebulosa com FBM multi-oitava + domain warping suave
+// (substitui o gradiente circular com ruído branco pixelado).
+export function createNebulaTexture(size = 256, variant = 0) {
+  const key = `nebula-${size}-${variant}`;
   if (cache.has(key)) return cache.get(key);
 
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
-  const half = size / 2;
+  const imageData = ctx.createImageData(size, size);
+  const seed = 31 + variant * 53;
 
-  const gradient = ctx.createRadialGradient(half, half, 0, half, half, half);
-  gradient.addColorStop(0, 'rgba(255,255,255,0.9)');
-  gradient.addColorStop(0.35, 'rgba(255,255,255,0.45)');
-  gradient.addColorStop(0.7, 'rgba(255,255,255,0.12)');
-  gradient.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const v = y / size;
+      const dx = (u - 0.5) * 2;
+      const dy = (v - 0.5) * 2;
+      const r = Math.sqrt(dx * dx + dy * dy);
 
-  // ruído sutil para quebrar a perfeição do gradiente
-  const imageData = ctx.getImageData(0, 0, size, size);
-  for (let i = 0; i < imageData.data.length; i += 4) {
-    const n = (Math.random() - 0.5) * 14;
-    imageData.data[i + 3] = Math.max(0, Math.min(255, imageData.data[i + 3] + n));
+      const warpX = (fbmTileable(u, v, 3, 4, seed) - 0.5) * 0.28;
+      const warpY = (fbmTileable(u + 0.4, v + 0.2, 3, 4, seed + 7) - 0.5) * 0.28;
+      const cloud = fbmTileable(u + warpX, v + warpY, 4, 5, seed + 19);
+      const wisps = fbmTileable(u * 1.5 - warpY, v * 1.5 + warpX, 6, 4, seed + 37);
+
+      const radialFalloff = Math.pow(Math.max(0, 1 - r), 1.75);
+      const density = Math.max(0, (cloud * 0.72 + wisps * 0.48 - 0.24)) * radialFalloff;
+      const alpha = Math.min(1, density * 1.65);
+
+      const lum = Math.min(255, Math.round((0.72 + wisps * 0.38) * 255));
+      const idx = (y * size + x) * 4;
+      imageData.data[idx] = lum;
+      imageData.data[idx + 1] = lum;
+      imageData.data[idx + 2] = 255;
+      imageData.data[idx + 3] = Math.round(alpha * 255);
+    }
   }
   ctx.putImageData(imageData, 0, 0);
 

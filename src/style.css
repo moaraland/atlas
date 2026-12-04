@@ -110,6 +110,19 @@ html, body {
   font-weight: 600;
 }
 
+.start-loader {
+  margin-top: 0.6rem;
+  color: var(--hud-dim);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  opacity: 0.8;
+  transition: opacity 0.4s ease;
+}
+
+.start-loader.hidden {
+  display: none;
+}
+
 .start-hint {
   margin-top: 1.6rem;
   color: var(--hud-dim);
