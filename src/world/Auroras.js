@@ -55,21 +55,21 @@ const RIBBONS = [
   {
     colorA: '#3fd9a4', colorB: '#3f8fd9',
     dir: new THREE.Vector3(-0.55, 0.42, 0.72), roll: 0.4,
-    length: 1450, height: 225, dist: 0.88, waveAmp: 58, opacity: 0.34, phase: 0,
+    length: 760, height: 120, dist: 0.86, waveAmp: 34, opacity: 0.36, phase: 0,
   },
   {
     colorA: '#8f5cd9', colorB: '#d95ca8',
     dir: new THREE.Vector3(0.75, 0.3, 0.58), roll: -0.7,
-    length: 1220, height: 180, dist: 0.94, waveAmp: 46, opacity: 0.26, phase: 2.4,
+    length: 620, height: 95, dist: 0.94, waveAmp: 26, opacity: 0.28, phase: 2.4,
   },
   {
     colorA: '#3fbcd9', colorB: '#5c74d9',
     dir: new THREE.Vector3(0.1, -0.48, -0.87), roll: 1.1,
-    length: 1340, height: 195, dist: 0.91, waveAmp: 52, opacity: 0.22, phase: 4.4,
+    length: 700, height: 105, dist: 0.9, waveAmp: 30, opacity: 0.24, phase: 4.4,
   },
 ];
 
-const SKY_RADIUS = 1360;
+const SKY_RADIUS = 640;
 
 export class Auroras {
   constructor(scene) {

@@ -50,15 +50,7 @@ export class Radar {
     this.wrap.classList.add('visible');
   }
 
-  update(
-    playerPosition,
-    forward,
-    relics,
-    shockwaves = [],
-    blackHoles = [],
-    magnetars = [],
-    monuments = [],
-  ) {
+  update(playerPosition, forward, relics, shockwaves = [], blackHoles = [], magnetars = []) {
     const ctx = this.ctx;
     const c = SIZE / 2;
     ctx.clearRect(0, 0, SIZE, SIZE);
@@ -71,30 +63,6 @@ export class Radar {
     this._drawRing(ctx, c, communing, communeLeft);
 
     const headingAngle = Math.atan2(forward.x, forward.z);
-
-    // Monumentos navegáveis próximos (desenhados primeiro e com baixíssima opacidade para manter relíquias 100% legíveis)
-    const monumentSenseRange = range * 1.65;
-    for (const mon of monuments) {
-      const mx = mon.position.x - playerPosition.x;
-      const mz = mon.position.z - playerPosition.z;
-      const dist = Math.hypot(mx, mz);
-      if (dist > monumentSenseRange) continue;
-      let bearing = Math.atan2(mx, mz) - headingAngle;
-      bearing = Math.atan2(Math.sin(bearing), Math.cos(bearing));
-      const radarR = Math.min(c - 7, (dist / monumentSenseRange) * (c - 7));
-      const x = c + Math.sin(bearing) * radarR;
-      const z = c - Math.cos(bearing) * radarR;
-      ctx.save();
-      ctx.beginPath();
-      const glyphR = mon.category === 'nebula-monument' ? 4.5 : 3.5;
-      ctx.arc(x, z, glyphR, 0, Math.PI * 2);
-      ctx.strokeStyle = mon.chartColor || '#8fa7c9';
-      ctx.globalAlpha = communing ? 0.28 : 0.18;
-      ctx.lineWidth = 0.7;
-      if (mon.category === 'nebula-monument') ctx.setLineDash([1.5, 2.5]);
-      ctx.stroke();
-      ctx.restore();
-    }
 
     const items = [];
     for (const relic of relics) {
