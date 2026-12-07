@@ -8,10 +8,12 @@ export class Sfx {
 
     bus.on('relic-collected', (relic) => this.chime(relic.rarity));
     bus.on('disoriented-start', () => this.shockImpact());
+    bus.on('veil-changed', (veil) => this.veilTransition(veil));
+    bus.on('light-stage-changed', ({ stage }) => this.lightStageAwaken(stage));
   }
 
   _ready() {
-    return this.engine.ctx && this.engine.ctx.state === 'running';
+    return Boolean(this.engine.ctx && this.engine.ctx.state === 'running' && !this.engine.muted);
   }
 
   // Sino suave de coleta: dois parciais em quinta, decaimento longo no reverb.
@@ -118,5 +120,67 @@ export class Sfx {
     filter.connect(g);
     g.connect(this.engine.master);
     noise.start(now);
+  }
+
+  // Eco harmônico lento ao atravessar um novo Véu.
+  veilTransition(veil) {
+    if (!this._ready()) return;
+    const ctx = this.engine.ctx;
+    const now = ctx.currentTime;
+    const bases = [196, 220, 246.94, 261.63, 293.66];
+    const root = bases[(Math.max(1, veil) - 1) % bases.length];
+
+    [[root, 0.06], [root * 1.5, 0.04], [root * 2, 0.025]].forEach(([freq, peak], i) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      osc.connect(g);
+      g.connect(this.engine.master);
+      g.connect(this.engine.reverb);
+
+      const start = now + i * 0.14;
+      g.gain.linearRampToValueAtTime(peak, start + 0.65);
+      g.gain.setTargetAtTime(0, start + 0.65, 1.4);
+      osc.start(start);
+      osc.stop(start + 5.5);
+      osc.onended = () => {
+        osc.disconnect();
+        g.disconnect();
+      };
+    });
+  }
+
+  // Acorde delicado ao despertar um Estágio de Luz (1..4).
+  lightStageAwaken(stage) {
+    if (!this._ready()) return;
+    const ctx = this.engine.ctx;
+    const now = ctx.currentTime;
+    const stageRoots = [440, 493.88, 523.25, 587.33, 659.25];
+    const root = stageRoots[Math.min(stageRoots.length - 1, Math.max(0, stage))];
+
+    [[root, 0.075], [root * 1.25, 0.05], [root * 1.5, 0.04], [root * 2, 0.025]].forEach(
+      ([freq, peak], i) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        const g = ctx.createGain();
+        g.gain.value = 0;
+        osc.connect(g);
+        g.connect(this.engine.master);
+        g.connect(this.engine.reverb);
+
+        const start = now + i * 0.09;
+        g.gain.linearRampToValueAtTime(peak, start + 0.16);
+        g.gain.setTargetAtTime(0, start + 0.16, 1.15);
+        osc.start(start);
+        osc.stop(start + 4.8);
+        osc.onended = () => {
+          osc.disconnect();
+          g.disconnect();
+        };
+      },
+    );
   }
 }

@@ -78,3 +78,7 @@ export const DISORIENT = {
 export const AUDIO = {
   masterVolume: 0.55,
 };
+
+export { VEILS } from './data/veils.js';
+export { LIGHT_STAGES, LIGHT_CAPS, LIGHT_PULSE, LIGHT_HUSH } from './data/lightStages.js';
+

@@ -1,3 +1,5 @@
+import { toRoman } from '../core/VeilsAndLight.js';
+
 export class Hud {
   constructor(root, bus, state) {
     this.state = state;
@@ -10,8 +12,9 @@ export class Hud {
           <span><b>WASD</b> deriva</span>
           <span><b>shift</b> impulso</span>
           <span><b>E</b> comungar</span>
-          <span><b>Q</b> silêncio</span>
+          <span><b>tab</b> carta</span>
           <span><b>C</b> coleção</span>
+          <span><b>Q</b> silêncio</span>
           <span><b>M</b> som</span>
         </span>
       </div>
@@ -55,10 +58,4 @@ export class Hud {
   show() {
     this.el.classList.add('visible');
   }
-}
-
-function toRoman(n) {
-  if (n < 1) return `${n}`;
-  const numerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
-  return n <= numerals.length ? numerals[n - 1] : `${n}`;
 }

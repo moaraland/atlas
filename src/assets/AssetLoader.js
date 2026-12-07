@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
-import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import { ASSET_MANIFEST } from './manifest.js';
 
 // Verifica silenciosamente se um arquivo estático existe em public/
@@ -27,66 +23,87 @@ class AssetLoader {
     this.envRenderTarget = null;
 
     this._gltfLoader = null;
+    this._gltfLoaderPromise = null;
     this._dracoLoader = null;
     this._texLoader = new THREE.TextureLoader();
   }
 
-  _getGltfLoader() {
-    if (!this._gltfLoader) {
-      this._gltfLoader = new GLTFLoader();
-      this._dracoLoader = new DRACOLoader();
-      this._dracoLoader.setDecoderPath(ASSET_MANIFEST.dracoDecoderPath);
-      this._gltfLoader.setDRACOLoader(this._dracoLoader);
+  async _getGltfLoader() {
+    if (this._gltfLoader) return this._gltfLoader;
+    if (!this._gltfLoaderPromise) {
+      this._gltfLoaderPromise = Promise.all([
+        import('three/examples/jsm/loaders/GLTFLoader.js'),
+        import('three/examples/jsm/loaders/DRACOLoader.js'),
+      ]).then(([{ GLTFLoader }, { DRACOLoader }]) => {
+        const gltfLoader = new GLTFLoader();
+        const dracoLoader = new DRACOLoader();
+        dracoLoader.setDecoderPath(ASSET_MANIFEST.dracoDecoderPath);
+        gltfLoader.setDRACOLoader(dracoLoader);
+        this._dracoLoader = dracoLoader;
+        this._gltfLoader = gltfLoader;
+        return gltfLoader;
+      });
     }
-    return this._gltfLoader;
+    return this._gltfLoaderPromise;
   }
 
   // Descobre quais arquivos opcionais existem em public/ e carrega apenas os presentes.
   async loadOptionalAssets(renderer, onProgress) {
+    const envUrls = ASSET_MANIFEST.environment;
+    const modelEntries = Object.entries(ASSET_MANIFEST.models);
+    const pbrEntries = Object.entries(ASSET_MANIFEST.pbrSets).flatMap(([setName, maps]) =>
+      Object.entries(maps).map(([slot, url]) => ({ setName, slot, url })),
+    );
+    const fxEntries = Object.entries(ASSET_MANIFEST.fxTextures);
+
+    const [envResults, modelResults, pbrResults, fxResults] = await Promise.all([
+      Promise.all(envUrls.map((url) => assetExists(url))),
+      Promise.all(modelEntries.map(([, url]) => assetExists(url))),
+      Promise.all(pbrEntries.map(({ url }) => assetExists(url))),
+      Promise.all(fxEntries.map(([, spec]) => assetExists(spec.url))),
+    ]);
+
     const tasks = [];
 
     // 1. Ambiente HDRI / EXR (usa o primeiro encontrado)
-    for (const envUrl of ASSET_MANIFEST.environment) {
-      if (await assetExists(envUrl)) {
-        tasks.push(async () => {
-          await this._loadEnvironment(envUrl, renderer);
-        });
-        break;
-      }
+    const foundEnvIdx = envResults.findIndex(Boolean);
+    if (foundEnvIdx !== -1) {
+      const envUrl = envUrls[foundEnvIdx];
+      tasks.push(async () => {
+        await this._loadEnvironment(envUrl, renderer);
+      });
     }
 
     // 2. Modelos .glb
-    for (const [key, url] of Object.entries(ASSET_MANIFEST.models)) {
-      if (await assetExists(url)) {
+    modelEntries.forEach(([key, url], i) => {
+      if (modelResults[i]) {
         tasks.push(async () => {
           await this._loadModel(key, url);
         });
       }
-    }
+    });
 
     // 3. Conjuntos PBR
-    for (const [setName, maps] of Object.entries(ASSET_MANIFEST.pbrSets)) {
-      for (const [slot, url] of Object.entries(maps)) {
-        if (await assetExists(url)) {
-          tasks.push(async () => {
-            const isColor = slot === 'map';
-            const tex = await this._loadTexture(url, { srgb: isColor, repeat: true });
-            if (!this.pbrSets.has(setName)) this.pbrSets.set(setName, {});
-            this.pbrSets.get(setName)[slot] = tex;
-          });
-        }
+    pbrEntries.forEach(({ setName, slot, url }, i) => {
+      if (pbrResults[i]) {
+        tasks.push(async () => {
+          const isColor = slot === 'map';
+          const tex = await this._loadTexture(url, { srgb: isColor, repeat: true });
+          if (!this.pbrSets.has(setName)) this.pbrSets.set(setName, {});
+          this.pbrSets.get(setName)[slot] = tex;
+        });
       }
-    }
+    });
 
     // 4. Texturas FX / ruído
-    for (const [key, spec] of Object.entries(ASSET_MANIFEST.fxTextures)) {
-      if (await assetExists(spec.url)) {
+    fxEntries.forEach(([key, spec], i) => {
+      if (fxResults[i]) {
         tasks.push(async () => {
           const tex = await this._loadTexture(spec.url, spec);
           this.fxTextures.set(key, tex);
         });
       }
-    }
+    });
 
     const total = tasks.length;
     if (total === 0) {
@@ -120,7 +137,14 @@ class AssetLoader {
 
   async _loadEnvironment(url, renderer) {
     const isExr = url.toLowerCase().endsWith('.exr');
-    const loader = isExr ? new EXRLoader() : new RGBELoader();
+    let loader;
+    if (isExr) {
+      const { EXRLoader } = await import('three/examples/jsm/loaders/EXRLoader.js');
+      loader = new EXRLoader();
+    } else {
+      const { RGBELoader } = await import('three/examples/jsm/loaders/RGBELoader.js');
+      loader = new RGBELoader();
+    }
     const rawTex = await loader.loadAsync(url);
     rawTex.mapping = THREE.EquirectangularReflectionMapping;
 
@@ -136,7 +160,8 @@ class AssetLoader {
   }
 
   async _loadModel(key, url) {
-    const gltf = await this._getGltfLoader().loadAsync(url);
+    const loader = await this._getGltfLoader();
+    const gltf = await loader.loadAsync(url);
     const root = gltf.scene;
 
     // Centraliza o pivot na bounding box e calcula escala de normalização para 1 unidade

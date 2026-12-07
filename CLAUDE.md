@@ -13,7 +13,7 @@ Agentes em `.claude/agents/`. Protocolo e fluxo em `docs/00-equipe-de-agentes.md
 - Item só é "pronto" com evidência (teste, captura ou commit).
 
 ## Foco atual
-Setup inicial da documentação-verdade do projeto (brief, pilares e auditoria de pendências) sobre o protótipo v0.1.0. Fora da pauta até o Diretor aprovar: novas mecânicas, refatorações grandes e assets pagos/terceiros. (Atualize quando mudar.)
+**Milestone M1 — Arco Contemplativo (Véus, Luz e Memória)** (`docs/05-milestone-M1.md`, aprovado em 2026-12-07): entregar `docs/sistemas/veus-e-luz.md`, diário local em `localStorage` (com início fresco no Véu I / Estágio 0), `Tab — carta` nas legendas e higiene técnica mínima (`P-005`, `P-006`, `P-008`). Fora da pauta no M1: centro do Buraco Negro (M2), combate/morte/loja, novas anomalias, mobile/gamepad e refatorações grandes.
 
 ## Layout
 - `src/` código do jogo (`core/`, `player/`, `world/`, `fx/`, `audio/`, `ui/`, `assets/`, `utils/`, `constants.js`)

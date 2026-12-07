@@ -5,10 +5,11 @@ import { assetLoader } from '../assets/AssetLoader.js';
 
 // Nuvem de nebulosa em múltiplas camadas orgânicas FBM com rotações e matizes
 // complementares, evitando o aspecto de círculo único chapado.
-export function createNebulaCloud(rng) {
+export function createNebulaCloud(rng, palette = PALETTE.nebula) {
   const group = new THREE.Group();
-  const baseIdx = Math.floor(rng() * PALETTE.nebula.length);
-  const secondaryIdx = (baseIdx + 1 + Math.floor(rng() * 2)) % PALETTE.nebula.length;
+  const colors = Array.isArray(palette) && palette.length > 0 ? palette : PALETTE.nebula;
+  const baseIdx = Math.floor(rng() * colors.length);
+  const secondaryIdx = (baseIdx + 1 + Math.floor(rng() * 2)) % colors.length;
 
   const layers = 2 + Math.floor(rng() * 2);
   const externalNebulas = assetLoader.getNebulaTextures();
@@ -20,7 +21,7 @@ export function createNebulaCloud(rng) {
         ? externalNebulas[variant % externalNebulas.length]
         : createNebulaTexture(256, variant);
 
-    const colorHex = i === 0 ? PALETTE.nebula[baseIdx] : PALETTE.nebula[secondaryIdx];
+    const colorHex = i === 0 ? colors[baseIdx] : colors[secondaryIdx];
     const material = new THREE.SpriteMaterial({
       map,
       color: new THREE.Color(colorHex).multiplyScalar(0.85),

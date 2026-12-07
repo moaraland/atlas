@@ -8,22 +8,46 @@ import { Shockwave } from './Shockwaves.js';
 import { BlackHole } from './BlackHole.js';
 import { Magnetar } from './Magnetar.js';
 import { assetLoader } from '../assets/AssetLoader.js';
+import {
+  getVeilProfile,
+  getLightStageConfig,
+  makeRelicKey,
+  SessionRelicTracker,
+} from '../core/VeilsAndLight.js';
 
-function chunkKey(cx, cy, cz) {
+export function chunkKey(cx, cy, cz) {
   return `${cx}|${cy}|${cz}`;
 }
 
 export class ChunkManager {
-  constructor(scene) {
+  constructor(scene, bus = null) {
     this.scene = scene;
     this.chunks = new Map();
     this.currentKey = null;
     this.activeBlackHoles = [];
     this.activeMagnetars = [];
+    this.veil = 1;
+    this.veilProfile = getVeilProfile(1);
+    this.magnetRadius = getLightStageConfig(0).magnetRadius;
+    this.relicTracker = new SessionRelicTracker();
+
+    bus?.on('veil-changed', (veil) => this.setVeil(veil));
+    bus?.on('light-stage-changed', ({ stage }) => this.setLightStage(stage));
+  }
+
+  setVeil(veil) {
+    this.veil = veil;
+    this.veilProfile = getVeilProfile(veil);
+  }
+
+  setLightStage(stage) {
+    this.magnetRadius = getLightStageConfig(stage).magnetRadius;
   }
 
   _createChunk(cx, cy, cz) {
     const rng = mulberry32(chunkSeed(cx, cy, cz));
+    const cKey = chunkKey(cx, cy, cz);
+    const profile = this.veilProfile;
     const size = WORLD.chunkSize;
     const origin = new THREE.Vector3(cx * size, cy * size, cz * size);
 
@@ -36,7 +60,7 @@ export class ChunkManager {
 
     const nebulaCount = randInt(rng, WORLD.nebulaPerChunk.min, WORLD.nebulaPerChunk.max);
     for (let i = 0; i < nebulaCount; i++) {
-      const cloud = createNebulaCloud(rng);
+      const cloud = createNebulaCloud(rng, profile.nebula);
       cloud.position.set(
         origin.x + rng() * size,
         origin.y + rng() * size,
@@ -48,17 +72,23 @@ export class ChunkManager {
 
     const relicCount = randInt(rng, WORLD.relicsPerChunk.min, WORLD.relicsPerChunk.max);
     for (let i = 0; i < relicCount; i++) {
-      const pos = new THREE.Vector3(
-        origin.x + rng() * size,
-        origin.y + rng() * size,
-        origin.z + rng() * size,
-      );
-      const relic = new Relic(rng, pos);
+      const rx = origin.x + rng() * size;
+      const ry = origin.y + rng() * size;
+      const rz = origin.z + rng() * size;
+      const relicSeed = Math.floor(rng() * 0xffffffff);
+      const relicId = makeRelicKey(cKey, i);
+      if (this.relicTracker.isKeyCollected(relicId)) continue;
+
+      const pos = new THREE.Vector3(rx, ry, rz);
+      const relic = new Relic(mulberry32(relicSeed), pos, {
+        id: relicId,
+        rarityWeights: profile.rarities,
+      });
       group.add(relic.object3D);
       relics.push(relic);
     }
 
-    if (rng() < WORLD.shockwaveChancePerChunk) {
+    if (rng() < profile.anomalies.shockwave) {
       const pos = new THREE.Vector3(
         origin.x + rng() * size,
         origin.y + rng() * size,
@@ -69,7 +99,7 @@ export class ChunkManager {
       shockwaves.push(shockwave);
     }
 
-    if (rng() < WORLD.blackHoleChancePerChunk) {
+    if (rng() < profile.anomalies.blackHole) {
       const pos = new THREE.Vector3(
         origin.x + size * 0.5,
         origin.y + size * 0.5,
@@ -79,7 +109,7 @@ export class ChunkManager {
       group.add(blackHole.object3D);
     }
 
-    if (rng() < WORLD.magnetarChancePerChunk) {
+    if (rng() < profile.anomalies.magnetar) {
       const pos = new THREE.Vector3(
         origin.x + rng() * size,
         origin.y + rng() * size,
@@ -115,7 +145,14 @@ export class ChunkManager {
     this.currentKey = null;
   }
 
-  update(dt, elapsed, playerPosition, playerPrevPosition, cameraPosition = playerPosition) {
+  update(
+    dt,
+    elapsed,
+    playerPosition,
+    playerPrevPosition,
+    cameraPosition = playerPosition,
+    canCollect = true,
+  ) {
     const size = WORLD.chunkSize;
     const cx = Math.floor(playerPosition.x / size);
     const cy = Math.floor(playerPosition.y / size);
@@ -153,8 +190,18 @@ export class ChunkManager {
     this.activeMagnetars = [];
     for (const chunk of this.chunks.values()) {
       for (const relic of chunk.relics) {
-        const justCollected = relic.update(dt, elapsed, playerPosition, playerPrevPosition);
-        if (justCollected) collectedThisFrame.push(relic);
+        const justCollected = relic.update(
+          dt,
+          elapsed,
+          playerPosition,
+          playerPrevPosition,
+          this.magnetRadius,
+          canCollect,
+        );
+        if (canCollect && justCollected) {
+          if (relic.id) this.relicTracker.markKeyCollected(relic.id);
+          collectedThisFrame.push(relic);
+        }
       }
       for (const sw of chunk.shockwaves) {
         sw.update(dt, elapsed);

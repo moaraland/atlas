@@ -17,13 +17,26 @@ export class AudioEngine {
 
   start() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.ctx.state === 'suspended') {
+        const res = this.ctx.resume();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      }
       return;
     }
-    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+    } catch {
+      this.ctx = null;
+      return;
+    }
 
     this.master = this.ctx.createGain();
-    this.master.gain.value = AUDIO.masterVolume;
+    let initialVol = this.muted ? 0 : AUDIO.masterVolume;
+    if (!this.muted && this.hushed) initialVol *= 0.35;
+    this.master.gain.value = initialVol;
+    this._applyVolume();
 
     const compressor = this.ctx.createDynamicsCompressor();
     compressor.threshold.value = -22;

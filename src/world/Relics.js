@@ -25,7 +25,14 @@ function generateRelicName(rng) {
 
 const RARITY_ENTRIES = Object.entries(RARITY).map(([key, v]) => ({ key, weight: v.weight }));
 
-export function pickRarity(rng) {
+export function pickRarity(rng, rarityWeights = null) {
+  if (rarityWeights) {
+    const entries = Object.keys(RARITY).map((key) => ({
+      key,
+      weight: rarityWeights[key] ?? RARITY[key].weight,
+    }));
+    return pickWeighted(rng, entries);
+  }
   return pickWeighted(rng, RARITY_ENTRIES);
 }
 
@@ -47,8 +54,9 @@ function getSharedGeos() {
 }
 
 export class Relic {
-  constructor(rng, position) {
-    this.rarity = pickRarity(rng);
+  constructor(rng, position, options = {}) {
+    this.id = options.id ?? null;
+    this.rarity = pickRarity(rng, options.rarityWeights ?? null);
     this.config = RARITY[this.rarity];
     this.name = generateRelicName(rng);
     this.lightValue = this.config.light;
@@ -268,7 +276,14 @@ export class Relic {
     return group;
   }
 
-  update(dt, elapsed, playerPosition, playerPrevPosition) {
+  update(
+    dt,
+    elapsed,
+    playerPosition,
+    playerPrevPosition,
+    magnetRadius = PLAYER.magnetRadius,
+    canCollect = true,
+  ) {
     if (this.collected) return false;
 
     const spinPart = this.object3D.userData.spinPart;
@@ -293,23 +308,25 @@ export class Relic {
       }
     }
 
-    const toPlayer = playerPosition.clone().sub(this.position);
-    const dist = toPlayer.length();
+    if (canCollect) {
+      const toPlayer = playerPosition.clone().sub(this.position);
+      const dist = toPlayer.length();
 
-    const sweepDist = playerPrevPosition
-      ? distToSegment(this.position, playerPrevPosition, playerPosition)
-      : dist;
+      const sweepDist = playerPrevPosition
+        ? distToSegment(this.position, playerPrevPosition, playerPosition)
+        : dist;
 
-    if (sweepDist < PLAYER.collectRadius) {
-      this.collected = true;
-      return true;
-    }
+      if (sweepDist < PLAYER.collectRadius) {
+        this.collected = true;
+        return true;
+      }
 
-    if (dist < PLAYER.magnetRadius) {
-      const t = 1 - dist / PLAYER.magnetRadius;
-      const pull = t * t;
-      if (dist > 0.001) {
-        this.position.addScaledVector(toPlayer.normalize(), pull * PLAYER.magnetStrength * dt);
+      if (dist < magnetRadius) {
+        const t = 1 - dist / magnetRadius;
+        const pull = t * t;
+        if (dist > 0.001) {
+          this.position.addScaledVector(toPlayer.normalize(), pull * PLAYER.magnetStrength * dt);
+        }
       }
     }
 

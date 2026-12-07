@@ -1,3 +1,5 @@
+import { RARITY } from '../constants.js';
+
 const VISIBLE_DURATION = 3200;
 
 export class Toast {
@@ -19,13 +21,25 @@ export class Toast {
     if (this.busy || this.queue.length === 0) return;
     this.busy = true;
     const relic = this.queue.shift();
+    const cfg = relic.config || RARITY[relic.rarity] || RARITY.comum;
+    const rarityClass = RARITY[relic.rarity] ? relic.rarity : 'comum';
 
-    this.el.className = `toast rarity-${relic.rarity} visible`;
-    this.el.innerHTML = `
-      <span class="name">◆ ${relic.name}</span>
-      <span class="rarity">${relic.config.label}</span>
-      <span class="new-find">novo achado</span>
-    `;
+    this.el.className = `toast rarity-${rarityClass} visible`;
+    this.el.textContent = '';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'name';
+    nameEl.textContent = `◆ ${relic.name}`;
+
+    const rarityEl = document.createElement('span');
+    rarityEl.className = 'rarity';
+    rarityEl.textContent = cfg.label;
+
+    const newFindEl = document.createElement('span');
+    newFindEl.className = 'new-find';
+    newFindEl.textContent = 'novo achado';
+
+    this.el.append(nameEl, rarityEl, newFindEl);
 
     setTimeout(() => {
       this.el.classList.remove('visible');

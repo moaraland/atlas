@@ -1,46 +1,48 @@
 # ATLAS DRIFT
 
-Jogo web contemplativo de flutuação livre no espaço infinito. Sem combate, sem destino: apenas deriva, colhe relíquias que brilham e geram pontos e foge de ondas de choque que desorientam.
+Jogo web contemplativo de flutuação livre no espaço infinito. Sem combate, sem destino e sem punição: derive por camadas atmosféricas crescentes (**Véus**), recolha relíquias que despertam a percepção da sonda (**Luz `✦`**) e contorne anomalias cósmicas.
 
-Tudo é gerado proceduralmente em código — geometrias Three.js, texturas via
-Canvas2D e trilha sonora via Web Audio API. Nenhum asset externo.
+O núcleo roda 100% proceduralmente em código — geometrias Three.js, shaders, texturas Canvas2D e trilha sonora via Web Audio API — com suporte opcional a modelos `.glb`, texturas PBR/FX e HDRIs em `public/` (veja `public/ASSETS_GUIDE.md`; tudo tem fallback automático caso a pasta esteja vazia).
 
-## Rodar
+## Rodar e verificar
 
 ```bash
 npm install
-npm run dev
+npm run dev      # servidor local em http://localhost:5173/
+npm test         # suíte de testes unitários (node --test)
+npm run build    # build de produção (Vite)
 ```
 
-Abra http://localhost:5173/ e clique para começar.
+Abra http://localhost:5173/ e clique (ou pressione `Enter`/`Space`) para começar.
 
 ## Controles
 
 | Tecla | Ação |
 |---|---|
-| mouse | olhar (pointer lock) |
-| WASD | deriva (impulso relativo ao olhar) |
-| shift | impulso (surge) |
-| E | comungar — amplia o alcance do radar por alguns segundos |
-| Q | silêncio — reduz volume e brilho |
-| C | painel de coleção |
-| M | mudo |
+| `mouse` | olhar (Pointer Lock) |
+| `WASD` | deriva (impulso relativo ao olhar) |
+| `shift` | impulso (*surge*) |
+| `E` | comungar — amplia temporariamente o alcance do radar |
+| `tab` | Carta Estelar — visão ampla de relíquias e anomalias |
+| `C` | coleção e diário local (libera o cursor) |
+| `Q` | silêncio — suaviza volume, brilho HDR e pulsações da UI |
+| `M` | mudo |
+| `Esc` | fecha painel/carta ativa (ou cancela confirmação de limpeza em `C`) |
 
-## Mecânicas
+## Sistemas
 
-- **Relíquias** (3 raridades: comum/raro/épica) espalhadas pelo espaço
-  infinito, com atração magnética ao se aproximar. O radar no topo mostra
-  blips e uma seta para a mais próxima.
-- **Ondas de choque**: anéis violeta pulsantes que vagam pelo cenário.
-  Tocar em uma causa distorção visual (aberração cromática) e **inverte os
-  controles WASD** por ~5,5s (badge "desorientado" fica visível).
-- **Zonas nomeadas** proceduralmente ("as fendas silenciosas"...) e frases
-  poéticas ambientais em português.
-- **Música procedural**: pad generativo com raiz que muda lentamente +
-  melodia pentatônica esparsa + reverb por convolução gerado em código.
+- **Véus (I → V + ciclo VI+):** conforme a distância de deriva acumula, o cosmos transita suavemente (~10 s) em paleta, névoa, iluminação 3-pontos, bloom, harmonia musical (`AmbientPad`) e perfil dos novos chunks (pesos de raridade, nebulosas e chances de anomalias com tetos seguros no Véu V e ciclo harmônico em VI+).
+- **Luz (`✦`, Estágios 0 → 4):** relíquias (`comum = 8 ✦`, `raro = 22 ✦`, `épica = 60 ✦`) despertam a sonda sem gasto nem loja, ampliando alcance do radar, `E` comungar, Carta Estelar (`Tab`), atração magnética e presença visual (halo, luz local, trilha e destaque sutil na Carta a partir do Estágio 3). Relíquias coletadas não reaparecem ao revisitar chunks na mesma sessão.
+- **Diário local (`localStorage`):** cada nova visita começa fresca no **Véu I / Estágio 0**, enquanto o painel `C` guarda coleção, descobertas e o véu mais distante entre sessões — com botão discreto para limpar memória e fallback silencioso em memória caso `localStorage` esteja indisponível.
+- **Anomalias:** ondas de choque (aberração cromática + inversão temporária de controles por ~5,5 s), buracos negros (atração gravitacional + lente/disco de acreção) e magnetares (pulsos periódicos desorientadores).
+- **Zonas e voz poética:** macro-zonas nomeadas proceduralmente, frases poéticas em português e trilha generativa que se adapta ao Véu atual.
 
-## Ajustes de "sentimento"
+## Dados externos e ajustes
 
-Quase todos os parâmetros estéticos moram em `src/constants.js` (paleta,
-velocidades, damping, durações) e nas constantes no topo de
-`src/audio/AmbientPad.js` (andamento e caráter da música).
+Os parâmetros de jogo, paletas e textos ficam fora da lógica:
+
+- `src/constants.js` — paleta base, mundo, sonda, câmera, render e áudio.
+- `src/data/veils.js` — limiares, perfis visuais/sonoros, raridades, anomalias e tetos dos Véus I–V e ciclo VI+.
+- `src/data/lightStages.js` — limiares, alcances, evolução visual da sonda, pulso de despertar e atenuação em `Q`.
+- `src/data/poeticPhrases.js` — frases poéticas e textos breves do diário.
+

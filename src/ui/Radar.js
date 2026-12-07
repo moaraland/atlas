@@ -1,7 +1,6 @@
+import { getLightStageConfig } from '../core/VeilsAndLight.js';
+
 const SIZE = 128;
-const MAX_RANGE = 260;
-const COMMUNE_RANGE = 700;
-const COMMUNE_DURATION_MS = 6000;
 
 export class Radar {
   constructor(root, bus) {
@@ -16,9 +15,22 @@ export class Radar {
     this.communeUntil = 0;
     this.stars = this._generateStars();
 
+    const baseStage = getLightStageConfig(0);
+    this.maxRange = baseStage.radarRange;
+    this.communeRange = baseStage.communeRange;
+    this.communeDurationMs = baseStage.communeDurationMs;
+
     bus?.on('action-commune', () => {
-      this.communeUntil = performance.now() + COMMUNE_DURATION_MS;
+      this.communeUntil = performance.now() + this.communeDurationMs;
     });
+    bus?.on('light-stage-changed', ({ stage }) => this.setLightStage(stage));
+  }
+
+  setLightStage(stage) {
+    const cfg = getLightStageConfig(stage);
+    this.maxRange = cfg.radarRange;
+    this.communeRange = cfg.communeRange;
+    this.communeDurationMs = cfg.communeDurationMs;
   }
 
   _generateStars() {
@@ -45,7 +57,7 @@ export class Radar {
 
     const communeLeft = this.communeUntil - performance.now();
     const communing = communeLeft > 0;
-    const range = communing ? COMMUNE_RANGE : MAX_RANGE;
+    const range = communing ? this.communeRange : this.maxRange;
 
     this._drawBackground(ctx, c);
     this._drawRing(ctx, c, communing, communeLeft);
@@ -213,7 +225,6 @@ export class Radar {
         ctx.fill();
         ctx.globalAlpha = 1;
 
-        const dy = item.data.position.y - item.data.position.y;
         if (item.dy !== undefined && Math.abs(item.dy) > 12) {
           ctx.beginPath();
           ctx.moveTo(item.x, item.z + (item.dy > 0 ? 4 : -4));

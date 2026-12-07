@@ -82,7 +82,9 @@ export function createSceneSetup(canvas) {
     scene,
     camera,
     renderer,
+    hemiLight,
     keyLight,
+    rimLight,
     envRenderTarget: envRT,
     updateLightingFocus,
   };

@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 import './style.css';
-import { RENDER } from './constants.js';
 import { createSceneSetup } from './world/SceneSetup.js';
+import { VeilAtmosphere } from './world/VeilAtmosphere.js';
 import { Starfield } from './world/Starfield.js';
 import { SpiralGalaxies } from './world/SpiralGalaxies.js';
 import { DeepSky } from './world/DeepSky.js';
 import { Auroras } from './world/Auroras.js';
 import { PassingComets } from './world/PassingComets.js';
-import { InputManager } from './core/InputManager.js';
+import { InputManager, requestPointerLockSafe } from './core/InputManager.js';
 import { PlayerController } from './player/PlayerController.js';
 import { PlayerTrail } from './player/PlayerTrail.js';
 import { PostFX } from './fx/PostFX.js';
 import { EventBus } from './core/EventBus.js';
 import { GameState } from './core/GameState.js';
+import { JournalStorage } from './core/JournalStorage.js';
 import { StartScreen } from './ui/StartScreen.js';
 import { ChunkManager } from './world/ChunkManager.js';
 import { Hud } from './ui/Hud.js';
@@ -36,18 +37,25 @@ if (!hudRoot) throw new Error('Elemento #hud-root não encontrado no HTML');
 
 const bus = new EventBus();
 const state = new GameState(bus);
+const journal = new JournalStorage();
 
-const { scene, camera, renderer, updateLightingFocus } = createSceneSetup(canvas);
+// Diário persistido separado da sessão fresca: grava conquistas sem alterar o início no Véu I / Estágio 0
+bus.on('relic-collected', (relic) => journal.recordRelic(relic));
+bus.on('veil-changed', (veil) => journal.recordVeil(veil));
+
+const { scene, camera, renderer, hemiLight, keyLight, rimLight, updateLightingFocus } =
+  createSceneSetup(canvas);
 const starfield = new Starfield(scene, 42);
 const spiralGalaxies = new SpiralGalaxies(scene, 108);
 const deepSky = new DeepSky(scene);
 const auroras = new Auroras(scene);
 const passingComets = new PassingComets(scene);
 const input = new InputManager(canvas, bus);
-const player = new PlayerController(scene, camera, input);
-const trail = new PlayerTrail(scene);
+const player = new PlayerController(scene, camera, input, bus);
+const trail = new PlayerTrail(scene, bus);
 const postFX = new PostFX(renderer, scene, camera);
-const chunkManager = new ChunkManager(scene);
+const atmosphere = new VeilAtmosphere({ scene, hemiLight, keyLight, rimLight, postFX, bus });
+const chunkManager = new ChunkManager(scene, bus);
 
 const hud = new Hud(hudRoot, bus, state);
 new Toast(hudRoot, bus);
@@ -56,28 +64,30 @@ const disoriented = new DisorientedEffect(bus);
 new StatusBadge(hudRoot, bus);
 
 const audio = new AudioEngine(bus);
-const ambientPad = new AmbientPad(audio);
+const ambientPad = new AmbientPad(audio, bus);
 const sfx = new Sfx(audio, bus);
 
 new PoeticText(hudRoot, bus);
-new CollectionPanel(hudRoot, bus, state);
-new StarChart(hudRoot, bus);
+const collectionPanel = new CollectionPanel(hudRoot, bus, state, journal);
+const starChart = new StarChart(hudRoot, bus);
 
-// Q (silêncio) suaviza também o brilho HDR da cena, não só o volume
-bus.on('hush-changed', (hushed) =>
-  postFX.setBloomTarget(hushed ? RENDER.bloomHushed : RENDER.bloomStrength),
-);
+// Q (silêncio) aplica também silêncio visual na UI (pausa pulsações e atenua opacidades)
+bus.on('hush-changed', (hushed) => {
+  hudRoot.classList.toggle('is-hushed', Boolean(hushed));
+});
 
 let running = false;
 let wasSurging = false;
 const startScreen = new StartScreen(hudRoot, () => {
   running = true;
+  input.setEnabled(true);
   hud.show();
   radar.show();
   audio.start();
   ambientPad.start();
   updateZoneLabel();
-  canvas.requestPointerLock();
+  bus.emit('game-started');
+  requestPointerLockSafe(canvas);
 });
 
 // Carrega silenciosamente quaisquer assets externos presentes em public/ e aplica com fallback
@@ -128,6 +138,7 @@ function animate() {
 
   disoriented.update(dt);
   input.setInverted(disoriented.active);
+  atmosphere.update(dt);
 
   if (running) {
     const { moved, surging } = player.update(dt);
@@ -138,7 +149,7 @@ function animate() {
     }
 
     state.addDrift(moved);
-    trail.update(dt, player.position, surging);
+    trail.update(dt, player.position, surging, player.getAwakenPulseAmp());
     if (surging && !wasSurging) sfx.surgeWhoosh();
     wasSurging = surging;
 
@@ -157,6 +168,7 @@ function animate() {
     player.position,
     player.prevPosition,
     camera.position,
+    running,
   );
   if (running) {
     collected.forEach((relic) => state.collectRelic(relic));
@@ -200,14 +212,24 @@ function animate() {
   postFX.render(dt, elapsed);
 }
 
-animate();
+requestAnimationFrame(animate);
 
 // Ganchos de depuração (inofensivos em produção; sem efeito se não usados)
 window.__deriva = {
+  bus,
   player,
+  trail,
   state,
+  journal,
+  atmosphere,
+  audio,
+  ambientPad,
   chunkManager,
   disoriented,
+  collectionPanel,
+  starChart,
+  radar,
+  postFX,
   assetLoader,
   spiralGalaxies,
   passingComets,

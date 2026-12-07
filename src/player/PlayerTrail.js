@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { PALETTE } from '../constants.js';
+import { LIGHT_CAPS, LIGHT_PULSE, LIGHT_HUSH } from '../data/lightStages.js';
+import { getLightStageConfig } from '../core/VeilsAndLight.js';
+import { damp, lerp } from '../utils/MathUtils.js';
 
 // Rastro contínuo em fita 3D (camera-facing ribbon) com gradiente HDR:
 // elimina o aspecto pontilhado em curvas rápidas e afina suavemente até desaparecer.
 
 const NODE_COUNT = 84;
 const MIN_STEP_DIST = 0.22;
-const BASE_LIFETIME = 0.85;
-const SURGE_LIFETIME = 1.55;
 
 const RIBBON_VERTEX = /* glsl */ `
   attribute vec3 aTangent;
@@ -40,6 +40,7 @@ const RIBBON_FRAGMENT = /* glsl */ `
   uniform vec3 uHotColor;
   uniform vec3 uTailColor;
   uniform float uSurge;
+  uniform float uAlphaMult;
   varying float vLife;
   varying float vSide;
 
@@ -48,13 +49,13 @@ const RIBBON_FRAGMENT = /* glsl */ `
     // Perfil transversal gaussiano: centro incandescente e bordas difusas sem serrilhado
     float core = exp(-vSide * vSide * 3.6);
     vec3 col = mix(uTailColor, uHotColor * (1.15 + uSurge * 0.85), pow(max(0.0001, vLife), 1.6) * core);
-    float alpha = core * vLife * vLife * (0.62 + uSurge * 0.28);
+    float alpha = min(0.92, core * vLife * vLife * (0.62 + uSurge * 0.28) * uAlphaMult);
     gl_FragColor = vec4(col, alpha);
   }
 `;
 
 export class PlayerTrail {
-  constructor(scene) {
+  constructor(scene, bus = null) {
     this.scene = scene;
     this.nodes = [];
     for (let i = 0; i < NODE_COUNT; i++) {
@@ -64,8 +65,23 @@ export class PlayerTrail {
       });
     }
     this.initialized = false;
-    this.lifeTime = BASE_LIFETIME;
+    this.stageConfig = getLightStageConfig(0);
+    this.hushed = false;
+    this.hushBlend = 0;
+
+    this.lifeTime = this.stageConfig.trailBaseLifetime;
     this.surgeFactor = 0;
+    this._curBaseWidth = this.stageConfig.trailBaseWidth;
+    this._curAlphaMult = this.stageConfig.trailAlphaMult;
+    this._curHotColor = new THREE.Color(this.stageConfig.trailHotColor);
+    this._targetHotColor = new THREE.Color(this.stageConfig.trailHotColor);
+    this._curTailColor = new THREE.Color(this.stageConfig.trailTailColor);
+    this._targetTailColor = new THREE.Color(this.stageConfig.trailTailColor);
+    this._warmHotColor = new THREE.Color(LIGHT_PULSE.warmHotColor);
+    this._tmpHotColor = new THREE.Color();
+
+    bus?.on('light-stage-changed', ({ stage }) => this.setLightStage(stage));
+    bus?.on('hush-changed', (hushed) => this.setHushed(hushed));
 
     const vertCount = NODE_COUNT * 2;
     const positions = new Float32Array(vertCount * 3);
@@ -98,11 +114,12 @@ export class PlayerTrail {
 
     this.material = new THREE.ShaderMaterial({
       uniforms: {
-        uLifeTime: { value: BASE_LIFETIME },
-        uBaseWidth: { value: 0.24 },
-        uHotColor: { value: new THREE.Color('#dff4ff') },
-        uTailColor: { value: new THREE.Color(PALETTE.trail) },
+        uLifeTime: { value: this.stageConfig.trailBaseLifetime },
+        uBaseWidth: { value: this.stageConfig.trailBaseWidth },
+        uHotColor: { value: this._curHotColor.clone() },
+        uTailColor: { value: this._curTailColor.clone() },
         uSurge: { value: 0 },
+        uAlphaMult: { value: this.stageConfig.trailAlphaMult },
       },
       vertexShader: RIBBON_VERTEX,
       fragmentShader: RIBBON_FRAGMENT,
@@ -120,6 +137,16 @@ export class PlayerTrail {
     this._tmpTangent = new THREE.Vector3();
   }
 
+  setLightStage(stage) {
+    this.stageConfig = getLightStageConfig(stage);
+    this._targetHotColor.set(this.stageConfig.trailHotColor);
+    this._targetTailColor.set(this.stageConfig.trailTailColor);
+  }
+
+  setHushed(hushed) {
+    this.hushed = Boolean(hushed);
+  }
+
   _pushNode(position) {
     // Move o nó mais antigo para o topo e evita alocações por frame
     const recycled = this.nodes.pop();
@@ -128,7 +155,7 @@ export class PlayerTrail {
     this.nodes.unshift(recycled);
   }
 
-  update(dt, position, surging) {
+  update(dt, position, surging, awakenPulse = 0) {
     if (!this.initialized) {
       for (const n of this.nodes) {
         n.pos.copy(position);
@@ -150,13 +177,32 @@ export class PlayerTrail {
       this.nodes[0].age = 0;
     }
 
-    const targetLife = surging ? SURGE_LIFETIME : BASE_LIFETIME;
+    const cfg = this.stageConfig;
+    const stageLambda = 2.6;
+    const colorStep = 1 - Math.exp(-stageLambda * dt);
+
+    this.hushBlend = damp(this.hushBlend, this.hushed ? 1 : 0, LIGHT_HUSH.dampLambda, dt);
+    const surgeLife = Math.min(LIGHT_CAPS.trailMaxSurgeLifetime, cfg.trailSurgeLifetime);
+    const targetLife = surging ? surgeLife : cfg.trailBaseLifetime;
     this.lifeTime += (targetLife - this.lifeTime) * Math.min(1, dt * 4);
     this.surgeFactor += ((surging ? 1 : 0) - this.surgeFactor) * Math.min(1, dt * 6);
+    this._curBaseWidth = damp(this._curBaseWidth, cfg.trailBaseWidth, stageLambda, dt);
+    const targetAlphaMult = cfg.trailAlphaMult * lerp(1, LIGHT_HUSH.trailAlphaMult, this.hushBlend);
+    this._curAlphaMult = damp(this._curAlphaMult, targetAlphaMult, stageLambda, dt);
+    this._curHotColor.lerp(this._targetHotColor, colorStep);
+    this._curTailColor.lerp(this._targetTailColor, colorStep);
+
+    this._tmpHotColor.copy(this._curHotColor);
+    if (awakenPulse > 0) {
+      this._tmpHotColor.lerp(this._warmHotColor, Math.min(1, awakenPulse * 0.8));
+    }
 
     this.material.uniforms.uLifeTime.value = this.lifeTime;
     this.material.uniforms.uSurge.value = this.surgeFactor;
-    this.material.uniforms.uBaseWidth.value = 0.22 + this.surgeFactor * 0.14;
+    this.material.uniforms.uBaseWidth.value = this._curBaseWidth + this.surgeFactor * 0.14;
+    this.material.uniforms.uAlphaMult.value = this._curAlphaMult;
+    this.material.uniforms.uHotColor.value.copy(this._tmpHotColor);
+    this.material.uniforms.uTailColor.value.copy(this._curTailColor);
 
     const posAttr = this.geometry.getAttribute('position');
     const tanAttr = this.geometry.getAttribute('aTangent');

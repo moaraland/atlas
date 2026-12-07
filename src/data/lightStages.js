@@ -1,0 +1,175 @@
+// Dados externos do Eixo B — Estágios de Ressonância de Luz (0 -> 4).
+// Valores calibrados conforme docs/sistemas/veus-e-luz.md e docs/02-arte.md (Seção 3).
+
+export const LIGHT_STAGES = [
+  {
+    stage: 0,
+    threshold: 0, // faixa: fixo em 0
+    radarRange: 260, // faixa: 240 - 400
+    communeRange: 700, // faixa: 650 - 1400
+    communeDurationMs: 6000, // faixa: 5000 - 10000
+    starChartRange: 1800, // faixa: 1600 - 3000
+    magnetRadius: 30, // faixa: 28 - 45
+    haloScaleMult: 1.0, // faixa: 1.0 - 1.65
+    haloBaseScale: 1.05,
+    haloBaseOpacity: 0.24,
+    haloSurgeOpacity: 0.62,
+    haloTint: '#7fc4ff',
+    probeLightMult: 1.0, // faixa: 1.0 - 1.70
+    probeLightIntensity: 2.2,
+    probeLightDistance: 28,
+    trailBaseLifetime: 0.85,
+    trailSurgeLifetime: 1.55,
+    trailBaseWidth: 0.22,
+    trailAlphaMult: 1.0,
+    trailHotColor: '#dff4ff',
+    trailTailColor: '#6fb8ff',
+    coreEmissiveBase: 2.1,
+    coreEmissiveSurgeMax: 4.3,
+    ringEmissiveIntensity: 0.25,
+    ringEmissiveColor: '#4a7bb8',
+    ringSpinMult: 1.0,
+  },
+  {
+    stage: 1,
+    threshold: 60, // faixa: ±25%
+    radarRange: 280,
+    communeRange: 800,
+    communeDurationMs: 6500,
+    starChartRange: 1950,
+    magnetRadius: 32,
+    haloScaleMult: 1.12,
+    haloBaseScale: 1.18,
+    haloBaseOpacity: 0.27,
+    haloSurgeOpacity: 0.64,
+    haloTint: '#7fc4ff',
+    probeLightMult: 1.1,
+    probeLightIntensity: 2.42,
+    probeLightDistance: 30,
+    trailBaseLifetime: 0.92,
+    trailSurgeLifetime: 1.67,
+    trailBaseWidth: 0.23,
+    trailAlphaMult: 1.04,
+    trailHotColor: '#e3f6ff',
+    trailTailColor: '#72bcff',
+    coreEmissiveBase: 2.22,
+    coreEmissiveSurgeMax: 4.38,
+    ringEmissiveIntensity: 0.35,
+    ringEmissiveColor: '#5689c7',
+    ringSpinMult: 1.05,
+  },
+  {
+    stage: 2,
+    threshold: 160, // faixa: ±25%
+    radarRange: 300,
+    communeRange: 920,
+    communeDurationMs: 7000,
+    starChartRange: 2150,
+    magnetRadius: 34,
+    haloScaleMult: 1.24,
+    haloBaseScale: 1.3,
+    haloBaseOpacity: 0.31,
+    haloSurgeOpacity: 0.67,
+    haloTint: '#8aceff',
+    probeLightMult: 1.22,
+    probeLightIntensity: 2.68,
+    probeLightDistance: 32,
+    trailBaseLifetime: 1.02,
+    trailSurgeLifetime: 1.85,
+    trailBaseWidth: 0.25,
+    trailAlphaMult: 1.1,
+    trailHotColor: '#e8f8ff',
+    trailTailColor: '#7bc3ff',
+    coreEmissiveBase: 2.35,
+    coreEmissiveSurgeMax: 4.45,
+    ringEmissiveIntensity: 0.55,
+    ringEmissiveColor: '#6ca8e6',
+    ringSpinMult: 1.12,
+  },
+  {
+    stage: 3,
+    threshold: 320, // faixa: ±25%
+    radarRange: 320,
+    communeRange: 1050,
+    communeDurationMs: 7500,
+    starChartRange: 2400,
+    magnetRadius: 36,
+    haloScaleMult: 1.36,
+    haloBaseScale: 1.43,
+    haloBaseOpacity: 0.35,
+    haloSurgeOpacity: 0.7,
+    haloTint: '#9cd8ff',
+    probeLightMult: 1.35,
+    probeLightIntensity: 2.97,
+    probeLightDistance: 34,
+    trailBaseLifetime: 1.11,
+    trailSurgeLifetime: 2.0,
+    trailBaseWidth: 0.26,
+    trailAlphaMult: 1.16,
+    trailHotColor: '#f0faff',
+    trailTailColor: '#85cbff',
+    coreEmissiveBase: 2.5,
+    coreEmissiveSurgeMax: 4.52,
+    ringEmissiveIntensity: 0.7,
+    ringEmissiveColor: '#8bc4f5',
+    ringSpinMult: 1.18,
+  },
+  {
+    stage: 4,
+    threshold: 550, // faixa: ±25% (teto funcional)
+    radarRange: 340,
+    communeRange: 1200,
+    communeDurationMs: 8000,
+    starChartRange: 2600,
+    magnetRadius: 38,
+    haloScaleMult: 1.48,
+    haloBaseScale: 1.55,
+    haloBaseOpacity: 0.39,
+    haloSurgeOpacity: 0.72,
+    haloTint: '#b8e4ff',
+    probeLightMult: 1.5,
+    probeLightIntensity: 3.3,
+    probeLightDistance: 36,
+    trailBaseLifetime: 1.19,
+    trailSurgeLifetime: 2.15,
+    trailBaseWidth: 0.28,
+    trailAlphaMult: 1.22,
+    trailHotColor: '#fff6e0',
+    trailTailColor: '#8fd2ff',
+    coreEmissiveBase: 2.65,
+    coreEmissiveSurgeMax: 4.6,
+    ringEmissiveIntensity: 0.88,
+    ringEmissiveColor: '#c8d6ee',
+    ringSpinMult: 1.25,
+  },
+];
+
+// Tetos absolutos de segurança visual com Shift ativo e pulso de despertar
+export const LIGHT_CAPS = {
+  haloMaxScale: 2.55,
+  haloMaxOpacity: 0.78,
+  probeLightMaxIntensity: 5.4,
+  trailMaxSurgeLifetime: 2.2,
+  trailMaxAlpha: 0.92,
+};
+
+// Pulso suave de despertar de Estágio (1.8 s = 0.25 s subida + 1.55 s decaimento)
+export const LIGHT_PULSE = {
+  durationSec: 1.8,
+  attackSec: 0.25,
+  decaySec: 1.55,
+  haloScaleBoost: 0.35,
+  haloOpacityBoost: 0.18,
+  probeLightBoost: 0.25,
+  warmHotColor: '#fff6e0',
+};
+
+// Atenuação contínua com Q (silêncio) ativo (~0.8 s de interpolação)
+export const LIGHT_HUSH = {
+  dampLambda: 3.8,
+  haloOpacityMult: 0.65,
+  probeLightMult: 0.72,
+  bodyEmissiveMult: 0.75,
+  trailAlphaMult: 0.78,
+  pulseAmpMult: 0.5,
+};

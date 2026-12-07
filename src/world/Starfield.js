@@ -16,7 +16,7 @@ const STAR_VERTEX = /* glsl */ `
     vColor = aColor;
     vTwinkle = 0.62 + 0.38 * sin(uTime * 0.85 + aPhase);
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = aSize * uPixelRatio * (310.0 / -mvPosition.z);
+    gl_PointSize = aSize * uPixelRatio * (310.0 / max(1.0, -mvPosition.z));
     gl_Position = projectionMatrix * mvPosition;
   }
 `;
