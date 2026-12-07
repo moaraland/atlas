@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Preview Isolado — Pilares da Criação (JWST)</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #03040a;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+        color: #a9bfe0;
+      }
+      #preview-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .hud {
+        position: fixed;
+        bottom: 18px;
+        left: 22px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        z-index: 10;
+        background: rgba(6, 9, 18, 0.72);
+        border: 1px solid rgba(169, 191, 224, 0.18);
+        padding: 8px 14px;
+        border-radius: 6px;
+        backdrop-filter: blur(6px);
+        font-size: 12px;
+        letter-spacing: 0.04em;
+      }
+      .hud.hidden {
+        display: none;
+      }
+      .hud button {
+        background: transparent;
+        color: #cfe4ff;
+        border: 1px solid rgba(169, 191, 224, 0.25);
+        border-radius: 4px;
+        padding: 5px 10px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .hud button:hover {
+        background: rgba(169, 191, 224, 0.12);
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="preview-canvas"></canvas>
+    <div class="hud" id="preview-hud">
+      <span>PILARES DA CRIAÇÃO · PREVIEW ISOLADO</span>
+      <button id="btn-medium">visão geral (média dist.)</button>
+      <button id="btn-close">close-up (poeira + rim + rubi)</button>
+      <button id="btn-orbit">órbita 3D</button>
+    </div>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+      import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+      import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+      import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+      import { PillarsOfCreation } from '/src/world/PillarsOfCreation.js';
+      import { createRadialGlowTexture } from '/src/utils/ProceduralTextures.js';
+      import { mulberry32 } from '/src/core/Rng.js';
+
+      const params = new URLSearchParams(window.location.search);
+      const initialShot = params.get('shot') || 'medium';
+      if (params.get('clean') === '1') {
+        document.getElementById('preview-hud').classList.add('hidden');
+      }
+
+      const canvas = document.getElementById('preview-canvas');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#03040a');
+
+      const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.5, 4000);
+
+      const renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        preserveDrawingBuffer: true,
+        powerPreference: 'high-performance',
+      });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+
+      // Mesmo pipeline HDR + Bloom seletivo do Atlas Drift para fidelidade real
+      const pr = renderer.getPixelRatio();
+      const composer = new EffectComposer(renderer);
+      composer.setPixelRatio(pr);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      composer.addPass(new RenderPass(scene, camera));
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.floor((window.innerWidth * pr) / 2), Math.floor((window.innerHeight * pr) / 2)),
+        0.58,
+        0.48,
+        0.86,
+      );
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
+
+      // Campo estelar nítido e rico ao fundo para evidenciar a oclusão da poeira carvão/café
+      const bgRng = mulberry32(77);
+      const bgCount = 1600;
+      const bgPos = new Float32Array(bgCount * 3);
+      const bgCol = new Float32Array(bgCount * 3);
+      const bgPalette = [
+        new THREE.Color('#eef6ff'),
+        new THREE.Color('#9ed0ff'),
+        new THREE.Color('#ffe2b5'),
+        new THREE.Color('#ffb478'),
+      ];
+      for (let i = 0; i < bgCount; i++) {
+        const dir = new THREE.Vector3(bgRng() * 2 - 1, bgRng() * 2 - 1, bgRng() * 2 - 1).normalize();
+        const r = 1100 + bgRng() * 700;
+        bgPos[i * 3] = dir.x * r;
+        bgPos[i * 3 + 1] = dir.y * r;
+        bgPos[i * 3 + 2] = dir.z * r;
+        const lum = 0.32 + Math.pow(bgRng(), 2.4) * 0.85;
+        const c = bgPalette[Math.floor(bgRng() * bgPalette.length)];
+        bgCol[i * 3] = c.r * lum;
+        bgCol[i * 3 + 1] = c.g * lum;
+        bgCol[i * 3 + 2] = c.b * lum;
+      }
+      const bgGeo = new THREE.BufferGeometry();
+      bgGeo.setAttribute('position', new THREE.BufferAttribute(bgPos, 3));
+      bgGeo.setAttribute('color', new THREE.BufferAttribute(bgCol, 3));
+      const bgStars = new THREE.Points(
+        bgGeo,
+        new THREE.PointsMaterial({
+          size: 2.3,
+          map: createRadialGlowTexture(3.0),
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.88,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        }),
+      );
+      scene.add(bgStars);
+
+      const pillars = new PillarsOfCreation(scene, {
+        position: new THREE.Vector3(0, 0, 0),
+        scale: 350,
+        seed: 1616,
+      });
+
+      let mode = initialShot;
+      const lookTarget = new THREE.Vector3();
+
+      function applyCameraPreset(preset, elapsed = 0) {
+        if (preset === 'close') {
+          // Close-up dramático mostrando as montanhas de poeira escura, fendas ridged, crista ciano direcional e micro-núcleos carmesim
+          camera.position.set(-28, 36, 154);
+          lookTarget.set(-18, 42, 0);
+          camera.lookAt(lookTarget);
+        } else if (preset === 'close-angled') {
+          camera.position.set(78, 36, 152);
+          lookTarget.set(10, 42, 0);
+          camera.lookAt(lookTarget);
+        } else if (preset === 'orbit') {
+          const ang = elapsed * 0.25;
+          camera.position.set(Math.sin(ang) * 320, 18 + Math.sin(ang * 0.5) * 30, Math.cos(ang) * 320);
+          lookTarget.set(0, -10, 0);
+          camera.lookAt(lookTarget);
+        } else {
+          // Média distância mostrando a base maciça inferior-esquerda + as 3 formações assimétricas inteiras
+          camera.position.set(-14, -8, 355);
+          lookTarget.set(-8, -8, 0);
+          camera.lookAt(lookTarget);
+        }
+      }
+
+      applyCameraPreset(mode, 0);
+
+      document.getElementById('btn-medium').addEventListener('click', () => {
+        mode = 'medium';
+        applyCameraPreset(mode);
+      });
+      document.getElementById('btn-close').addEventListener('click', () => {
+        mode = 'close';
+        applyCameraPreset(mode);
+      });
+      document.getElementById('btn-orbit').addEventListener('click', () => {
+        mode = 'orbit';
+      });
+
+      window.addEventListener('resize', () => {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        composer.setSize(w, h);
+      });
+
+      window.__pillarsPreview = {
+        scene,
+        camera,
+        pillars,
+        setShot(shot) {
+          mode = shot;
+          applyCameraPreset(mode, clock.elapsedTime);
+          pillars.update(clock.elapsedTime, camera.position);
+          composer.render();
+        },
+      };
+
+      const isStatic = params.get('static') === '1';
+      const clock = new THREE.Clock();
+      if (isStatic) {
+        let frames = 0;
+        function tickStatic() {
+          pillars.update(1.4 + frames * 0.05, camera.position);
+          composer.render(0.016);
+          frames++;
+          if (frames < 4) requestAnimationFrame(tickStatic);
+        }
+        requestAnimationFrame(tickStatic);
+      } else {
+        function animate() {
+          requestAnimationFrame(animate);
+          const dt = Math.min(clock.getDelta(), 0.05);
+          const elapsed = clock.elapsedTime;
+          if (mode === 'orbit') {
+            applyCameraPreset('orbit', elapsed);
+          }
+          pillars.update(elapsed, camera.position);
+          composer.render(dt);
+        }
+        animate();
+      }
+    </script>
+  </body>
+</html>
