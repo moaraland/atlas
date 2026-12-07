@@ -29,6 +29,8 @@ export const WORLD = {
   nebulaPerChunk: { min: 0, max: 2 },
   blackHoleChancePerChunk: 0.05,
   magnetarChancePerChunk: 0.07,
+  monumentCellSize: 1200,
+  monumentLoadRadius: 2,
 };
 
 export const RARITY = {
@@ -53,7 +55,7 @@ export const PLAYER = {
 export const CAMERA = {
   fov: 62,
   near: 0.45,
-  far: WORLD.chunkSize * (WORLD.loadRadius + 2),
+  far: 4400,
   followDistance: 8.2,
   followHeight: 1.15,
   followDamp: 4.2,

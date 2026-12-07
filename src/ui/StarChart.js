@@ -38,9 +38,14 @@ export class StarChart {
     bus.on('hush-changed', (hushed) => {
       this.hushed = Boolean(hushed);
     });
-    bus.on('starchart-data', ({ relics, shockwaves, blackHoles = [], magnetars = [], playerPos, forward }) => {
-      if (this.visible) this._render(relics, shockwaves, blackHoles, magnetars, playerPos, forward);
-    });
+    bus.on(
+      'starchart-data',
+      ({ relics, shockwaves, blackHoles = [], magnetars = [], monuments = [], playerPos, forward }) => {
+        if (this.visible) {
+          this._render(relics, shockwaves, blackHoles, magnetars, monuments, playerPos, forward);
+        }
+      },
+    );
   }
 
   setLightStage(stage) {
@@ -75,7 +80,7 @@ export class StarChart {
     this.wrap.classList.remove('visible');
   }
 
-  _render(relics, shockwaves, blackHoles, magnetars, playerPos, forward) {
+  _render(relics, shockwaves, blackHoles, magnetars, monuments, playerPos, forward) {
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -93,6 +98,14 @@ export class StarChart {
 
     this._drawBackground(ctx, w, h);
     this._drawConstellationGrid(ctx, scale);
+
+    // Monumentos navegáveis (Camada A) desenhados ao fundo com traço delicado para não competir com relíquias
+    for (const mon of monuments) {
+      const mx = (mon.position.x - playerPos.x) * scale;
+      const mz = (mon.position.z - playerPos.z) * scale;
+      if (Math.hypot(mx, mz) > maxR * 1.05) continue;
+      this._drawMonument(ctx, mx, mz, mon, scale);
+    }
 
     const objects = [];
 
@@ -332,6 +345,59 @@ export class StarChart {
       ctx.lineWidth = 0.8;
       ctx.stroke();
     }
+  }
+
+  _drawMonument(ctx, x, z, mon, scale) {
+    const color = mon.chartColor || '#8fa7c9';
+    ctx.save();
+    if (mon.category === 'nebula-monument') {
+      const r = Math.max(11, Math.min(24, (mon.radius || 180) * scale * 0.55));
+      ctx.beginPath();
+      ctx.arc(x, z, r, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = this.hushed ? 0.05 : 0.08;
+      ctx.fill();
+
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath();
+      ctx.arc(x, z, r, 0, Math.PI * 2);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = this.hushed ? 0.14 : 0.22;
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    } else {
+      const r = Math.max(4.5, Math.min(13, (mon.radius || 60) * scale * 0.65));
+      ctx.beginPath();
+      ctx.arc(x, z, r, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = this.hushed ? 0.08 : 0.12;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(x, z, r, 0, Math.PI * 2);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = this.hushed ? 0.2 : 0.3;
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      if (mon.hasRings) {
+        ctx.beginPath();
+        ctx.ellipse(x, z, r * 1.9, r * 0.62, -0.35, 0, Math.PI * 2);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = this.hushed ? 0.14 : 0.22;
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      } else if (mon.moonCount > 0) {
+        ctx.setLineDash([1.5, 3]);
+        ctx.beginPath();
+        ctx.arc(x, z, r * 1.65, 0, Math.PI * 2);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = this.hushed ? 0.12 : 0.18;
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   _drawPlayer(ctx) {

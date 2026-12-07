@@ -16,6 +16,7 @@ import { GameState } from './core/GameState.js';
 import { JournalStorage } from './core/JournalStorage.js';
 import { StartScreen } from './ui/StartScreen.js';
 import { ChunkManager } from './world/ChunkManager.js';
+import { CosmicMonuments } from './world/CosmicMonuments.js';
 import { Hud } from './ui/Hud.js';
 import { Toast } from './ui/Toast.js';
 import { Radar } from './ui/Radar.js';
@@ -56,6 +57,7 @@ const trail = new PlayerTrail(scene, bus);
 const postFX = new PostFX(renderer, scene, camera);
 const atmosphere = new VeilAtmosphere({ scene, hemiLight, keyLight, rimLight, postFX, bus });
 const chunkManager = new ChunkManager(scene, bus);
+const cosmicMonuments = new CosmicMonuments(scene);
 
 const hud = new Hud(hudRoot, bus, state);
 new Toast(hudRoot, bus);
@@ -117,6 +119,7 @@ assetLoader
       deepSky.applyExternalNoiseTexture(noiseTex);
       spiralGalaxies.applyExternalNoiseTexture(noiseTex);
       passingComets.applyExternalNoiseTexture(noiseTex);
+      cosmicMonuments.applyExternalNoiseTexture(noiseTex);
     }
 
     chunkManager.rebuildChunks();
@@ -160,6 +163,7 @@ function animate() {
     }
   }
 
+  cosmicMonuments.update(dt, elapsed, player.position);
   updateLightingFocus(player.position);
 
   const collected = chunkManager.update(
@@ -176,12 +180,22 @@ function animate() {
     const shockwaves = chunkManager.getActiveShockwaves();
     const blackHoles = chunkManager.getActiveBlackHoles();
     const magnetars = chunkManager.getActiveMagnetars();
-    radar.update(player.position, player.getForward(), relics, shockwaves, blackHoles, magnetars);
+    const monuments = cosmicMonuments.getActiveMonuments();
+    radar.update(
+      player.position,
+      player.getForward(),
+      relics,
+      shockwaves,
+      blackHoles,
+      magnetars,
+      monuments,
+    );
     bus.emit('starchart-data', {
       relics,
       shockwaves,
       blackHoles,
       magnetars,
+      monuments,
       playerPos: player.position,
       forward: player.getForward(),
     });
@@ -225,6 +239,7 @@ window.__deriva = {
   audio,
   ambientPad,
   chunkManager,
+  cosmicMonuments,
   disoriented,
   collectionPanel,
   starChart,
@@ -233,6 +248,25 @@ window.__deriva = {
   assetLoader,
   spiralGalaxies,
   passingComets,
+  goToNearestMonument(filterCategory = null) {
+    const list = cosmicMonuments
+      .getActiveMonuments()
+      .filter((m) => !filterCategory || m.category === filterCategory || m.variant === filterCategory);
+    if (list.length === 0) return 'nenhum monumento ativo';
+    let nearest = list[0];
+    let best = Infinity;
+    for (const m of list) {
+      const d = m.position.distanceTo(player.position);
+      if (d < best) {
+        best = d;
+        nearest = m;
+      }
+    }
+    const standOff = nearest.category === 'nebula-monument' ? 230 : nearest.radius * 2.35;
+    player.position.copy(nearest.position).add(new THREE.Vector3(0, standOff * 0.18, standOff));
+    player.prevPosition.copy(player.position);
+    return `aproximado de ${nearest.label} (${nearest.variant})`;
+  },
   goToNearestShockwave() {
     const sws = chunkManager.getActiveShockwaves();
     if (sws.length === 0) return 'nenhuma shockwave ativa';

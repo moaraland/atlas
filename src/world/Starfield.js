@@ -196,8 +196,8 @@ export class Starfield {
     const starTex = assetLoader.getFxTexture('starFlare') || fallbackGlow;
 
     this.layers = [
-      buildStarLayer(1800, 950, 2.0, 0.72, rng, fallbackGlow),
-      buildStarLayer(550, 650, 3.1, 1.35, rng, starTex),
+      buildStarLayer(2200, 1950, 2.2, 0.74, rng, fallbackGlow),
+      buildStarLayer(650, 1450, 3.3, 1.35, rng, starTex),
     ];
     this.layers.forEach((l) => this.group.add(l));
     scene.add(this.group);

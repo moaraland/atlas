@@ -6,7 +6,7 @@ import { RENDER } from '../constants.js';
 // Cenário profundo: objetos interestelares distantes que acompanham a câmera
 // (buraco negro com disco turbulento, magnetar com jatos polares e cometas com cauda afilada).
 
-const SKY_RADIUS = 640;
+const SKY_RADIUS = 1320;
 const COMET_RESPAWN_MARGIN = 1.05;
 const COMET_TAIL_POINTS = 32;
 
