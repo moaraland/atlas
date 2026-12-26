@@ -136,6 +136,17 @@ html, body {
   animation: pulse 2.4s ease-in-out infinite;
 }
 
+.start-credit {
+  margin-top: -0.4rem;
+  color: var(--hud-dim);
+  font-size: 0.68rem;
+  letter-spacing: 0.03em;
+  opacity: 0.78;
+  text-align: center;
+  max-width: 28rem;
+  line-height: 1.45;
+}
+
 @keyframes pulse {
   0%, 100% { opacity: 0.4; }
   50% { opacity: 1; }
@@ -505,6 +516,17 @@ html, body {
 .collection-status.is-cleared {
   color: var(--poetic-text);
   font-style: italic;
+}
+
+.collection-credit {
+  margin: 0.7rem 0 0;
+  color: var(--hud-dim);
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+
+.collection-credit a {
+  color: var(--hud-muted);
 }
 
 .collection-confirm-text {

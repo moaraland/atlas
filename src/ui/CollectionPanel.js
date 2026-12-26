@@ -69,6 +69,11 @@ export class CollectionPanel {
       </div>
       <div class="collection-body" data-collection-body></div>
       <div class="collection-footer" data-collection-footer></div>
+      <p class="collection-credit">
+        trilha:
+        <a href="https://stellardrone.bandcamp.com/album/light-years" target="_blank" rel="noopener noreferrer">“Ultra Deep Field” — Stellardrone</a><br />
+        Light Years · CC BY 3.0 / CC BY 4.0
+      </p>
     `;
     root.appendChild(this.el);
 

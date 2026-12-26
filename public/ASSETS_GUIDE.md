@@ -39,3 +39,12 @@ Usadas automaticamente nas relíquias procedurais caso você não use modelos `.
 - **Ruído FBM tileável (disco de acreção e auroras):** `public/textures/fx/noise-fbm.png`
 - **Brilho das estrelas principais:** `public/textures/fx/star-flare.webp`
 - **Sprites de nebulosa:** `public/textures/fx/nebula-01.webp` e `public/textures/fx/nebula-02.webp`
+
+### 5. Trilha sonora principal (Creative Commons)
+- **Arquivo:** `public/audio/ultra-deep-field.mp3`
+- **Faixa:** “Ultra Deep Field” — Stellardrone
+- **Álbum:** *Light Years* (2013)
+- **Licença:** CC BY 3.0 / CC BY 4.0
+- **Fonte:** [Bandcamp — Light Years](https://stellardrone.bandcamp.com/album/light-years) · [Internet Archive](https://archive.org/details/Stellardrone-LightYears)
+
+O jogo resolve o arquivo com o `base` relativo do Vite (`./audio/ultra-deep-field.mp3`), válido em `npm run dev` e no GitHub Pages. Se o MP3 estiver ausente ou falhar ao decodificar, o `AmbientPad` procedural entra automaticamente e não toca junto com a trilha em arquivo. Mute (`M`), silêncio (`Q`) e o volume master continuam valendo porque a faixa passa pelo mesmo `AudioEngine`.
