@@ -23,6 +23,8 @@ import { DisorientedEffect } from './fx/DisorientedEffect.js';
 import { StatusBadge } from './ui/StatusBadge.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { AmbientPad } from './audio/AmbientPad.js';
+import { Soundtrack } from './audio/Soundtrack.js';
+import { MusicDirector } from './audio/MusicDirector.js';
 import { Sfx } from './audio/Sfx.js';
 import { PoeticText } from './ui/PoeticText.js';
 import { CollectionPanel } from './ui/CollectionPanel.js';
@@ -65,7 +67,10 @@ new StatusBadge(hudRoot, bus);
 
 const audio = new AudioEngine(bus);
 const ambientPad = new AmbientPad(audio, bus);
+const soundtrack = new Soundtrack(audio);
+const music = new MusicDirector({ engine: audio, pad: ambientPad, soundtrack });
 const sfx = new Sfx(audio, bus);
+music.preload();
 
 new PoeticText(hudRoot, bus);
 const collectionPanel = new CollectionPanel(hudRoot, bus, state, journal);
@@ -84,7 +89,7 @@ const startScreen = new StartScreen(hudRoot, () => {
   hud.show();
   radar.show();
   audio.start();
-  ambientPad.start();
+  music.start();
   updateZoneLabel();
   bus.emit('game-started');
   requestPointerLockSafe(canvas);
@@ -224,6 +229,8 @@ window.__deriva = {
   atmosphere,
   audio,
   ambientPad,
+  soundtrack,
+  music,
   chunkManager,
   disoriented,
   collectionPanel,

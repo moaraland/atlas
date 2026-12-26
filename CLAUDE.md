@@ -1,6 +1,6 @@
 # Atlas Drift
 
-Jogo web contemplativo de flutuação livre no espaço infinito: deriva, coleta relíquias brilhantes e desvia de ondas de choque desorientadoras, com visuais e trilha procedural (e suporte a assets opcionais). Engine: Three.js + Vite (Web / JS ESM). Código em `src/`. Docs em `docs/` (**os docs são a verdade**).
+Jogo web contemplativo de flutuação livre no espaço infinito: deriva, coleta relíquias brilhantes e desvia de ondas de choque desorientadoras, com visuais procedurais, trilha principal em arquivo CC (`public/audio/ultra-deep-field.mp3`) e fallback para o pad procedural (e suporte a assets opcionais). Engine: Three.js + Vite (Web / JS ESM). Código em `src/`. Docs em `docs/` (**os docs são a verdade**).
 
 ## Idioma e tom
 Responda em português do Brasil, curto e direto. Quem decide é o usuário (o "Diretor"); proponha opções com uma recomendação.
@@ -17,7 +17,7 @@ Agentes em `.claude/agents/`. Protocolo e fluxo em `docs/00-equipe-de-agentes.md
 
 ## Layout
 - `src/` código do jogo (`core/`, `player/`, `world/`, `fx/`, `audio/`, `ui/`, `assets/`, `utils/`, `constants.js`)
-- `public/` assets opcionais (`ASSETS_GUIDE.md`, `models/`, `textures/`, `env/`)
+- `public/` assets (`ASSETS_GUIDE.md`, `audio/`, `models/`, `textures/`, `env/`)
 - `docs/` verdade do projeto (`00-equipe-de-agentes.md`, `00-pendencias.md`, `00-geladeira.md`, `01-brief-do-jogo.md`, `03-pilares.md`, `templates/`)
 - `tools/` scripts (quando criados)
 

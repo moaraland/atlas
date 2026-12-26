@@ -2,7 +2,7 @@
 
 Jogo web contemplativo de flutuação livre no espaço infinito. Sem combate, sem destino e sem punição: derive por camadas atmosféricas crescentes (**Véus**), recolha relíquias que despertam a percepção da sonda (**Luz `✦`**) e contorne anomalias cósmicas.
 
-O núcleo roda 100% proceduralmente em código — geometrias Three.js, shaders, texturas Canvas2D e trilha sonora via Web Audio API — com suporte opcional a modelos `.glb`, texturas PBR/FX e HDRIs em `public/` (veja `public/ASSETS_GUIDE.md`; tudo tem fallback automático caso a pasta esteja vazia).
+O núcleo visual roda 100% proceduralmente em código — geometrias Three.js, shaders e texturas Canvas2D — com suporte opcional a modelos `.glb`, texturas PBR/FX e HDRIs em `public/` (veja `public/ASSETS_GUIDE.md`; tudo tem fallback automático caso a pasta esteja vazia). A trilha principal é o arquivo Creative Commons `public/audio/ultra-deep-field.mp3`; se ele faltar ou falhar ao carregar, o jogo volta ao pad procedural (`AmbientPad`) via Web Audio API.
 
 ## Rodar e verificar
 
@@ -31,11 +31,11 @@ Abra http://localhost:5173/ e clique (ou pressione `Enter`/`Space`) para começa
 
 ## Sistemas
 
-- **Véus (I → V + ciclo VI+):** conforme a distância de deriva acumula, o cosmos transita suavemente (~10 s) em paleta, névoa, iluminação 3-pontos, bloom, harmonia musical (`AmbientPad`) e perfil dos novos chunks (pesos de raridade, nebulosas e chances de anomalias com tetos seguros no Véu V e ciclo harmônico em VI+).
+- **Véus (I → V + ciclo VI+):** conforme a distância de deriva acumula, o cosmos transita suavemente (~10 s) em paleta, névoa, iluminação 3-pontos, bloom, harmonia musical (`AmbientPad`, quando o fallback procedural está ativo) e perfil dos novos chunks (pesos de raridade, nebulosas e chances de anomalias com tetos seguros no Véu V e ciclo harmônico em VI+).
 - **Luz (`✦`, Estágios 0 → 4):** relíquias (`comum = 8 ✦`, `raro = 22 ✦`, `épica = 60 ✦`) despertam a sonda sem gasto nem loja, ampliando alcance do radar, `E` comungar, Carta Estelar (`Tab`), atração magnética e presença visual (halo, luz local, trilha e destaque sutil na Carta a partir do Estágio 3). Relíquias coletadas não reaparecem ao revisitar chunks na mesma sessão.
 - **Diário local (`localStorage`):** cada nova visita começa fresca no **Véu I / Estágio 0**, enquanto o painel `C` guarda coleção, descobertas e o véu mais distante entre sessões — com botão discreto para limpar memória e fallback silencioso em memória caso `localStorage` esteja indisponível.
 - **Anomalias:** ondas de choque (aberração cromática + inversão temporária de controles por ~5,5 s), buracos negros (atração gravitacional + lente/disco de acreção) e magnetares (pulsos periódicos desorientadores).
-- **Zonas e voz poética:** macro-zonas nomeadas proceduralmente, frases poéticas em português e trilha generativa que se adapta ao Véu atual.
+- **Zonas e voz poética:** macro-zonas nomeadas proceduralmente, frases poéticas em português e trilha de fundo (arquivo CC ou pad generativo de fallback). Mute (`M`) e silêncio (`Q`) atuam no volume master, inclusive na trilha.
 
 ## Dados externos e ajustes
 
@@ -45,4 +45,17 @@ Os parâmetros de jogo, paletas e textos ficam fora da lógica:
 - `src/data/veils.js` — limiares, perfis visuais/sonoros, raridades, anomalias e tetos dos Véus I–V e ciclo VI+.
 - `src/data/lightStages.js` — limiares, alcances, evolução visual da sonda, pulso de despertar e atenuação em `Q`.
 - `src/data/poeticPhrases.js` — frases poéticas e textos breves do diário.
+
+## Créditos de áudio
+
+A trilha principal é **“Ultra Deep Field”**, de **Stellardrone**, do álbum *Light Years* (2013), usada sob Creative Commons Attribution.
+
+- Faixa: Ultra Deep Field
+- Artista: Stellardrone
+- Álbum: [Light Years](https://stellardrone.bandcamp.com/album/light-years) (2013)
+- Fonte do arquivo: [Internet Archive — Stellardrone-LightYears](https://archive.org/details/Stellardrone-LightYears)
+- Licença: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) / [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Arquivo no jogo: `public/audio/ultra-deep-field.mp3`
+
+A URL do asset respeita o `base: './'` do Vite, então funciona em `npm run dev` e no GitHub Pages.
 
