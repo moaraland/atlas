@@ -1,0 +1,116 @@
+// Identidade visual do céu por Véu — fundo, meio-campo e marcos.
+// Números ajustáveis; a lógica de spawn/render lê daqui.
+
+export const SKY_PROFILES = [
+  {
+    veil: 1,
+    name: 'Limiar Azul',
+    nebula: ['#3d6ea8', '#5a86c4', '#7a9ad4', '#2f5f96'],
+    nebulaCount: { min: 1, max: 2 },
+    nebulaOpacity: 0.2,
+    darkNebulaChance: 0.08,
+    cometCount: 3,
+    blackHoleBonus: 0.02,
+    pulsarChance: 0.08,
+    clusterChance: 0.18,
+    binaryChance: 0.14,
+    asteroidChance: 0.26,
+    planetaryChance: 0.05,
+    supernovaChance: 0.03,
+    galaxyField: 0.72,
+    milkyWay: 0.55,
+    pillars: false,
+  },
+  {
+    veil: 2,
+    name: 'Bruma Turquesa',
+    nebula: ['#237c82', '#3aa8a0', '#5fe0c9', '#2f6f86'],
+    nebulaCount: { min: 1, max: 2 },
+    nebulaOpacity: 0.22,
+    darkNebulaChance: 0.1,
+    cometCount: 5,
+    blackHoleBonus: 0.02,
+    pulsarChance: 0.1,
+    clusterChance: 0.2,
+    binaryChance: 0.16,
+    asteroidChance: 0.28,
+    planetaryChance: 0.06,
+    supernovaChance: 0.04,
+    galaxyField: 0.78,
+    milkyWay: 0.58,
+    pillars: false,
+  },
+  {
+    veil: 3,
+    name: 'Fendas Violeta',
+    nebula: ['#3a2a62', '#5d42a8', '#2a2048', '#6a4a88'],
+    nebulaCount: { min: 1, max: 2 },
+    nebulaOpacity: 0.18,
+    darkNebulaChance: 0.42,
+    cometCount: 3,
+    blackHoleBonus: 0.03,
+    pulsarChance: 0.11,
+    clusterChance: 0.16,
+    binaryChance: 0.12,
+    asteroidChance: 0.24,
+    planetaryChance: 0.07,
+    supernovaChance: 0.16,
+    galaxyField: 0.8,
+    milkyWay: 0.5,
+    pillars: false,
+  },
+  {
+    veil: 4,
+    name: 'Maré Dourada',
+    nebula: ['#b88d4c', '#d4b172', '#8f6b3e', '#c9a066'],
+    nebulaCount: { min: 1, max: 2 },
+    nebulaOpacity: 0.21,
+    darkNebulaChance: 0.16,
+    cometCount: 3,
+    blackHoleBonus: 0.02,
+    pulsarChance: 0.13,
+    clusterChance: 0.36,
+    binaryChance: 0.22,
+    asteroidChance: 0.32,
+    planetaryChance: 0.08,
+    supernovaChance: 0.06,
+    galaxyField: 0.84,
+    milkyWay: 0.62,
+    pillars: false,
+  },
+  {
+    veil: 5,
+    name: 'Horizonte Antigo',
+    nebula: ['#4f77ad', '#c8b48a', '#7c6fb8', '#8ab4d6'],
+    nebulaCount: { min: 1, max: 2 },
+    nebulaOpacity: 0.19,
+    darkNebulaChance: 0.18,
+    cometCount: 4,
+    blackHoleBonus: 0.02,
+    pulsarChance: 0.15,
+    clusterChance: 0.24,
+    binaryChance: 0.18,
+    asteroidChance: 0.3,
+    planetaryChance: 0.1,
+    supernovaChance: 0.08,
+    galaxyField: 1,
+    milkyWay: 0.7,
+    pillars: true,
+  },
+];
+
+export function getSkyProfile(veil) {
+  const v = Math.max(1, Math.floor(Number.isFinite(veil) ? veil : 1));
+  if (v <= SKY_PROFILES.length) return SKY_PROFILES[v - 1];
+  const cycleIndex = (v - 2) % 4;
+  return SKY_PROFILES[1 + cycleIndex];
+}
+
+export function notableSkyBudget(profile = SKY_PROFILES[0]) {
+  return {
+    backgroundGalaxies: Math.round(70 + profile.galaxyField * 40),
+    globularClusters: 7,
+    backgroundNebulae: 8,
+    midgroundLandmarks: 2,
+  };
+}

@@ -9,6 +9,16 @@ import { Shockwave } from './Shockwaves.js';
 import { BlackHole } from './BlackHole.js';
 import { Magnetar } from './Magnetar.js';
 import { assetLoader } from '../assets/AssetLoader.js';
+import { getSkyProfile } from '../data/skyProfiles.js';
+import { VEILS } from '../data/veils.js';
+import {
+  createBinaryStar,
+  createOpenCluster,
+  createPlanetaryNebula,
+  createProceduralAsteroidField,
+  createSupernovaRemnant,
+  disposeLandmark,
+} from './SkyLandmarks.js';
 import {
   getVeilProfile,
   getLightStageConfig,
@@ -56,12 +66,15 @@ export class ChunkManager {
     const nebulas = [];
     const relics = [];
     const shockwaves = [];
+    const landmarks = [];
     let blackHole = null;
     let magnetar = null;
+    const sky = getSkyProfile(this.veil);
 
-    const nebulaCount = randInt(rng, WORLD.nebulaPerChunk.min, WORLD.nebulaPerChunk.max);
+    const nebulaCount = randInt(rng, sky.nebulaCount.min, sky.nebulaCount.max);
     for (let i = 0; i < nebulaCount; i++) {
-      const cloud = createNebulaCloud(rng, profile.nebula);
+      const kind = rng() < sky.darkNebulaChance ? 'dark' : rng() < 0.45 ? 'reflection' : 'emission';
+      const cloud = createNebulaCloud(rng, sky.nebula, { kind, opacity: sky.nebulaOpacity });
       cloud.position.set(
         origin.x + rng() * size,
         origin.y + rng() * size,
@@ -69,6 +82,44 @@ export class ChunkManager {
       );
       group.add(cloud);
       nebulas.push(cloud);
+    }
+
+    const placeLandmark = (object) => {
+      group.add(object);
+      landmarks.push(object);
+    };
+
+    if (rng() < sky.clusterChance) {
+      placeLandmark(
+        createOpenCluster(
+          rng,
+          new THREE.Vector3(origin.x + rng() * size, origin.y + rng() * size, origin.z + rng() * size),
+        ),
+      );
+    }
+    if (rng() < sky.binaryChance) {
+      placeLandmark(
+        createBinaryStar(
+          rng,
+          new THREE.Vector3(origin.x + rng() * size, origin.y + rng() * size, origin.z + rng() * size),
+        ),
+      );
+    }
+    if (rng() < sky.planetaryChance) {
+      placeLandmark(
+        createPlanetaryNebula(
+          rng,
+          new THREE.Vector3(origin.x + rng() * size, origin.y + rng() * size, origin.z + rng() * size),
+        ),
+      );
+    }
+    if (rng() < sky.supernovaChance) {
+      placeLandmark(
+        createSupernovaRemnant(
+          rng,
+          new THREE.Vector3(origin.x + rng() * size, origin.y + rng() * size, origin.z + rng() * size),
+        ),
+      );
     }
 
     if (rng() < profile.anomalies.shockwave) {
@@ -82,7 +133,11 @@ export class ChunkManager {
       shockwaves.push(shockwave);
     }
 
-    if (rng() < profile.anomalies.blackHole) {
+    const blackHoleChance = Math.min(
+      VEILS.maxBlackHoleChance,
+      profile.anomalies.blackHole + sky.blackHoleBonus,
+    );
+    if (rng() < blackHoleChance) {
       const pos = new THREE.Vector3(
         origin.x + size * 0.5,
         origin.y + size * 0.5,
@@ -90,16 +145,6 @@ export class ChunkManager {
       );
       blackHole = new BlackHole(rng, pos);
       group.add(blackHole.object3D);
-    }
-
-    if (rng() < profile.anomalies.magnetar) {
-      const pos = new THREE.Vector3(
-        origin.x + rng() * size,
-        origin.y + rng() * size,
-        origin.z + rng() * size,
-      );
-      magnetar = new Magnetar(rng, pos);
-      group.add(magnetar.object3D);
     }
 
     const relicCount = randInt(rng, WORLD.relicsPerChunk.min, WORLD.relicsPerChunk.max);
@@ -140,14 +185,26 @@ export class ChunkManager {
       relics.push(relic);
     }
 
-    // Se public/models/props/asteroid-01.glb existir, instancia fragmentos espaciais via InstancedMesh
-    const propsMesh = assetLoader.createChunkPropsInstancedMesh(rng, origin, size, 12);
+    const pulsarChance = Math.max(profile.anomalies.magnetar, sky.pulsarChance);
+    if (rng() < pulsarChance) {
+      const anchor = relics[0]?.position;
+      const pos = anchor
+        ? anchor.clone().add(new THREE.Vector3((rng() - 0.5) * 36, (rng() - 0.5) * 28, (rng() - 0.5) * 36))
+        : new THREE.Vector3(origin.x + rng() * size, origin.y + rng() * size, origin.z + rng() * size);
+      magnetar = new Magnetar(rng, pos);
+      group.add(magnetar.object3D);
+    }
+
+    let propsMesh = assetLoader.createChunkPropsInstancedMesh(rng, origin, size, 12);
+    if (!propsMesh && rng() < sky.asteroidChance) {
+      propsMesh = createProceduralAsteroidField(rng, origin, size, 10);
+    }
     if (propsMesh) {
       group.add(propsMesh);
     }
 
     this.scene.add(group);
-    return { group, nebulas, relics, shockwaves, blackHole, magnetar, propsMesh };
+    return { group, nebulas, relics, shockwaves, blackHole, magnetar, propsMesh, landmarks };
   }
 
   _disposeChunk(chunk) {
@@ -157,6 +214,9 @@ export class ChunkManager {
     if (chunk.blackHole) chunk.blackHole.dispose();
     if (chunk.magnetar) chunk.magnetar.dispose();
     if (chunk.propsMesh) chunk.propsMesh.dispose();
+    if (chunk.landmarks) {
+      for (const landmark of chunk.landmarks) disposeLandmark(landmark);
+    }
     this.scene.remove(chunk.group);
   }
 
@@ -237,6 +297,11 @@ export class ChunkManager {
       if (chunk.magnetar) {
         chunk.magnetar.update(dt, elapsed);
         this.activeMagnetars.push(chunk.magnetar);
+      }
+      if (chunk.landmarks) {
+        for (const landmark of chunk.landmarks) {
+          if (landmark.userData?.spin) landmark.rotation.z += landmark.userData.spin * dt;
+        }
       }
     }
 

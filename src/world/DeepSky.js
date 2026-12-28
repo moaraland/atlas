@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createRadialGlowTexture } from '../utils/ProceduralTextures.js';
+import { createRadialGlowTexture, createSoftRingTexture } from '../utils/ProceduralTextures.js';
 import { createAccretionDiskMaterial, createEventHorizonMaterial } from './AccretionShader.js';
 import { RENDER } from '../constants.js';
 
@@ -140,15 +140,15 @@ function buildMagnetar() {
   group.add(coreGlow);
   group.userData.core = coreGlow;
 
+  const ringMap = createSoftRingTexture();
   group.userData.pulses = [];
   for (let i = 0; i < 2; i++) {
-    const pulse = new THREE.Mesh(
-      new THREE.RingGeometry(0.88, 1.0, 64),
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color('#9fb8ff').multiplyScalar(1.25),
+    const pulse = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: ringMap,
+        color: new THREE.Color('#b7d0ff'),
         transparent: true,
         opacity: 0,
-        side: THREE.DoubleSide,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         fog: false,
@@ -300,9 +300,8 @@ export class DeepSky {
     this.magnetar.userData.jetAxis.rotation.y = elapsed * 0.32;
     for (const pulse of this.magnetar.userData.pulses) {
       const t = (elapsed * 0.14 + pulse.phase) % 1;
-      pulse.mesh.scale.setScalar(3.5 + t * 28);
-      pulse.mesh.lookAt(cameraPosition);
-      pulse.mesh.material.opacity = 0.34 * (1 - t) * (1 - t);
+      pulse.mesh.scale.setScalar(4.2 + t * 26);
+      pulse.mesh.material.opacity = 0.18 * (1 - t) * (1 - t);
     }
 
     // Cometas com cauda afilada

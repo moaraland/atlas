@@ -112,6 +112,44 @@ export function createDiffractionTexture(size = 128) {
   return texture;
 }
 
+// Anel suave com queda radial gaussiana — pulsos de magnetar/pulsar sem borda dura.
+export function createSoftRingTexture(size = 128) {
+  const key = `soft-ring-${size}`;
+  if (cache.has(key)) return cache.get(key);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const half = size / 2;
+  const imageData = ctx.createImageData(size, size);
+  const ringCenter = 0.62;
+  const ringWidth = 0.16;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (x - half) / half;
+      const dy = (y - half) / half;
+      const r = Math.sqrt(dx * dx + dy * dy);
+      const ring = Math.exp(-((r - ringCenter) * (r - ringCenter)) / (2 * ringWidth * ringWidth));
+      const outer = Math.pow(Math.max(0, 1 - r), 0.55);
+      const inner = Math.min(1, r / 0.18);
+      const alpha = Math.min(1, ring * outer * (0.35 + 0.65 * inner));
+      const idx = (y * size + x) * 4;
+      imageData.data[idx] = 255;
+      imageData.data[idx + 1] = 255;
+      imageData.data[idx + 2] = 255;
+      imageData.data[idx + 3] = Math.round(alpha * 255);
+    }
+  }
+  ctx.putImageData(imageData, 0, 0);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  cache.set(key, texture);
+  return texture;
+}
+
 // Textura FBM tileável (seamless) usada como fallback procedural para shaders
 // volumétricos quando public/textures/fx/noise-fbm.png não está presente.
 export function createFbmNoiseTexture(size = 256) {
@@ -170,7 +208,7 @@ export function createNebulaTexture(size = 256, variant = 0) {
       const cloud = fbmTileable(u + warpX, v + warpY, 4, 5, seed + 19);
       const wisps = fbmTileable(u * 1.5 - warpY, v * 1.5 + warpX, 6, 4, seed + 37);
 
-      const radialFalloff = Math.pow(Math.max(0, 1 - r), 1.75);
+      const radialFalloff = Math.pow(Math.max(0, 1 - r), 2.35);
       const density = Math.max(0, (cloud * 0.72 + wisps * 0.48 - 0.24)) * radialFalloff;
       const alpha = Math.min(1, density * 1.65);
 

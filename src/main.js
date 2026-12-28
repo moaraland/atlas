@@ -7,6 +7,9 @@ import { SpiralGalaxies } from './world/SpiralGalaxies.js';
 import { DeepSky } from './world/DeepSky.js';
 import { Auroras } from './world/Auroras.js';
 import { PassingComets } from './world/PassingComets.js';
+import { CosmicBackdrop } from './world/CosmicBackdrop.js';
+import { PillarsOfCreation } from './world/PillarsOfCreation.js';
+import { getSkyProfile } from './data/skyProfiles.js';
 import { InputManager, requestPointerLockSafe } from './core/InputManager.js';
 import { PlayerController } from './player/PlayerController.js';
 import { PlayerTrail } from './player/PlayerTrail.js';
@@ -50,10 +53,26 @@ bus.on('veil-changed', (veil) => journal.recordVeil(veil));
 const { scene, camera, renderer, hemiLight, keyLight, rimLight, updateLightingFocus } =
   createSceneSetup(canvas);
 const starfield = new Starfield(scene, 42);
+const cosmicBackdrop = new CosmicBackdrop(scene, 77);
 const spiralGalaxies = new SpiralGalaxies(scene, 108);
 const deepSky = new DeepSky(scene);
 const auroras = new Auroras(scene);
 const passingComets = new PassingComets(scene);
+let pillars = null;
+
+function syncSkyVeil(veil) {
+  const sky = getSkyProfile(veil);
+  cosmicBackdrop.setVeil(veil);
+  spiralGalaxies.setVeil(veil);
+  passingComets.setVeil(veil);
+  if (sky.pillars && !pillars) {
+    pillars = new PillarsOfCreation(scene);
+  }
+  if (pillars) pillars.object3D.visible = Boolean(sky.pillars);
+}
+
+bus.on('veil-changed', (veil) => syncSkyVeil(veil));
+syncSkyVeil(1);
 const input = new InputManager(canvas, bus);
 const player = new PlayerController(scene, camera, input, bus);
 const trail = new PlayerTrail(scene, bus);
@@ -204,6 +223,7 @@ function animate() {
       nearestRelic ? relicApproachFactor(nearestDist) : 0,
       nearestRelic?.rarity ?? 'comum',
     );
+    passingComets.setRelicHint(nearestRelic ? nearestRelic.position : null);
     bus.emit('starchart-data', {
       relics,
       shockwaves,
@@ -231,10 +251,12 @@ function animate() {
   postFX.setShockRipple(ripple.radius, ripple.amplitude);
 
   starfield.update(camera.position, elapsed, player.position, player.getSpeedRatio());
+  cosmicBackdrop.update(camera.position);
   spiralGalaxies.update(camera.position, elapsed);
   deepSky.update(camera.position, elapsed, dt);
   auroras.update(camera.position, elapsed);
   passingComets.update(dt, elapsed, player.position);
+  if (pillars?.object3D.visible) pillars.update(elapsed, camera.position);
 
   postFX.render(dt, elapsed);
 }
@@ -263,6 +285,34 @@ window.__deriva = {
   assetLoader,
   spiralGalaxies,
   passingComets,
+  cosmicBackdrop,
+  get pillars() {
+    return pillars;
+  },
+  lookAtDeepSkyMagnetar() {
+    const dir = deepSky.magnetar.position.clone().normalize();
+    const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
+    const euler = new THREE.Euler().setFromQuaternion(quat, 'YXZ');
+    input.yaw = euler.y;
+    input.pitch = euler.x;
+    player.prevYaw = input.yaw;
+    return 'olhando o magnetar distante';
+  },
+  lookAtDirection(x, y, z) {
+    const dir = new THREE.Vector3(x, y, z).normalize();
+    const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
+    const euler = new THREE.Euler().setFromQuaternion(quat, 'YXZ');
+    input.yaw = euler.y;
+    input.pitch = euler.x;
+    player.prevYaw = input.yaw;
+    return `olhando ${dir.x.toFixed(2)}, ${dir.y.toFixed(2)}, ${dir.z.toFixed(2)}`;
+  },
+  forceVeil(veil) {
+    state.veil = veil;
+    bus.emit('veil-changed', veil);
+    chunkManager.setVeil(veil);
+    return `véu ${veil}`;
+  },
   goToNearestShockwave() {
     const sws = chunkManager.getActiveShockwaves();
     if (sws.length === 0) return 'nenhuma shockwave ativa';

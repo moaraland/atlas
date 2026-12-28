@@ -3,6 +3,7 @@ import { createFbmNoiseTexture, createRadialGlowTexture } from '../utils/Procedu
 import { mulberry32 } from '../core/Rng.js';
 import { RENDER } from '../constants.js';
 import { assetLoader } from '../assets/AssetLoader.js';
+import { getSkyProfile } from '../data/skyProfiles.js';
 
 // Galáxias espirais intergalácticas no fundo profundo (4 variações de cor,
 // inclinação, braços e escala), combinando shader espiral logarítmico leve
@@ -162,6 +163,7 @@ export class SpiralGalaxies {
     this.scene = scene;
     this.group = new THREE.Group();
     this.materials = [];
+    this.baseOpacities = GALAXY_SPECS.map((spec) => spec.opacity);
     this.sharedPlane = new THREE.PlaneGeometry(2, 2);
 
     const rng = mulberry32(seed);
@@ -300,6 +302,13 @@ export class SpiralGalaxies {
     if (!tex) return;
     for (const m of this.materials) {
       m.uniforms.uNoise.value = tex;
+    }
+  }
+
+  setVeil(veil) {
+    const field = getSkyProfile(veil).galaxyField;
+    for (let i = 0; i < this.materials.length; i++) {
+      this.materials[i].uniforms.uOpacity.value = this.baseOpacities[i] * (0.72 + field * 0.28);
     }
   }
 

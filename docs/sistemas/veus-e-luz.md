@@ -44,11 +44,11 @@ O sistema tem **dois eixos paralelos e independentes** (sem portão entre eles):
 
 | Véu | Arquétipo provisório | Humor visual (alvo) | Humor musical (`AmbientPad`) | Raridades (C / R / É) | Anomalias (SW / BH / Mag) |
 |---|---|---|---|---|---|
-| **I** | Limiar Azul *(base v0.1.0)* | Azul-noite profundo (`#03040a`), névoa serena | Raízes calmas (`A1/B1/G1/E1`), filtro `320 Hz` | `0.65 / 0.25 / 0.10` | `0.50 / 0.05 / 0.07` |
-| **II** | Bruma Turquesa | Azul-petróleo frio com toques âmbar suaves | Filtro mais aberto (`380 Hz`), melodia um pouco mais presente | `0.60 / 0.28 / 0.12` | `0.54 / 0.06 / 0.09` |
-| **III** | Fendas Violeta | Índigo-violeta profundo, contraste mais dramático | Raízes mais graves/misteriosas, LFO mais lento | `0.54 / 0.31 / 0.15` | `0.58 / 0.08 / 0.11` |
-| **IV** | Maré Dourada | Verde-abissal etéreo com reflexos quentes | Melodia espaçada e cristalina, reverb mais amplo | `0.48 / 0.34 / 0.18` | `0.62 / 0.10 / 0.13` |
-| **V** | Horizonte Antigo *(ápice 5–10m)* | Vazio cristalino de alto contraste e névoa fina | Harmonia expansiva e solene, oitava aérea mais clara | `0.42 / 0.36 / 0.22` | `0.65 / 0.12 / 0.15` |
+| **I** | Limiar Azul *(base v0.1.0)* | Azul-noite profundo (`#03040a`), nebulosas azuladas suaves | Raízes calmas (`A1/B1/G1/E1`), filtro `320 Hz` | `0.65 / 0.25 / 0.10` | `0.50 / 0.07 / 0.07` |
+| **II** | Bruma Turquesa | Tons turquesa e mais cometas no meio-campo | Filtro mais aberto (`380 Hz`), melodia um pouco mais presente | `0.60 / 0.28 / 0.12` | `0.54 / 0.08 / 0.09` |
+| **III** | Fendas Violeta | Nebulosas escuras, restos de supernova e mais buracos negros | Raízes mais graves/misteriosas, LFO mais lento | `0.54 / 0.31 / 0.15` | `0.58 / 0.11 / 0.11` |
+| **IV** | Maré Dourada | Poeira dourada e aglomerados estelares | Melodia espaçada e cristalina, reverb mais amplo | `0.48 / 0.34 / 0.18` | `0.62 / 0.12 / 0.13` |
+| **V** | Horizonte Antigo *(ápice 5–10m)* | Galáxias mais presentes e os Pilares da Criação | Harmonia expansiva e solene, oitava aérea mais clara | `0.42 / 0.36 / 0.22` | `0.65 / 0.12 / 0.15` |
 | **VI+** | Ecos do Infinito | Cicla arquétipos II–V com leve deslocamento de matiz | Cicla perfis harmônicos II–V | Teto do Véu V | Teto do Véu V |
 
 ---

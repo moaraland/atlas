@@ -26,7 +26,7 @@ export const WORLD = {
   loadRadius: 1,
   relicsPerChunk: { min: 5, max: 9 },
   shockwaveChancePerChunk: 0.5,
-  nebulaPerChunk: { min: 0, max: 2 },
+  nebulaPerChunk: { min: 1, max: 2 },
   blackHoleChancePerChunk: 0.05,
   magnetarChancePerChunk: 0.07,
 };

@@ -52,7 +52,7 @@ describe('VeilsAndLight', () => {
     assert.equal(v1.background, '#03040a');
     assert.equal(v1.fogDensity, 0.0011);
     assert.deepEqual(v1.rarities, { comum: 0.65, raro: 0.25, epica: 0.1 });
-    assert.deepEqual(v1.anomalies, { shockwave: 0.5, blackHole: 0.05, magnetar: 0.07 });
+    assert.deepEqual(v1.anomalies, { shockwave: 0.5, blackHole: 0.07, magnetar: 0.07 });
 
     const v5 = getVeilProfile(5);
     assert.equal(v5.background, '#02050c');

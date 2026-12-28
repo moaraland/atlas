@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { createRadialGlowTexture, createFbmNoiseTexture } from '../utils/ProceduralTextures.js';
 import { RENDER } from '../constants.js';
 import { assetLoader } from '../assets/AssetLoader.js';
+import { getSkyProfile } from '../data/skyProfiles.js';
 
 // Cometas de passagem em espaço de mundo real (diferentes do fundo distante):
 // poucos corpos cruzam regiões a 95–420 unidades da sonda com paralaxe real,
 // núcleo brilhante, coma suave e cauda alongada em shader + micro-partículas,
 // respeitando sempre uma zona livre mínima ao redor da sonda.
 
+const MAX_COMETS = 5;
 const ACTIVE_COMETS = 3;
 const SPAWN_MIN_DIST = 210;
 const SPAWN_MAX_DIST = 410;
@@ -88,6 +90,8 @@ export class PassingComets {
     this.scene = scene;
     this.group = new THREE.Group();
     this.comets = [];
+    this.activeCount = ACTIVE_COMETS;
+    this.relicHint = null;
 
     const glowTex = createRadialGlowTexture(2.3);
     const noiseTex = assetLoader.getFxTexture('noiseFbm') || createFbmNoiseTexture(256);
@@ -96,7 +100,7 @@ export class PassingComets {
     this.sharedTailGeo = new THREE.PlaneGeometry(1, 1, 16, 1);
     this.sharedTailGeo.translate(0.5, 0, 0);
 
-    for (let i = 0; i < ACTIVE_COMETS; i++) {
+    for (let i = 0; i < MAX_COMETS; i++) {
       const pal = COMET_PALETTES[i % COMET_PALETTES.length];
       const root = new THREE.Group();
 
@@ -194,6 +198,10 @@ export class PassingComets {
         initialized: false,
       };
       this.comets.push(comet);
+      if (i >= this.activeCount) {
+        root.visible = false;
+        wakePoints.visible = false;
+      }
     }
 
     scene.add(this.group);
@@ -236,6 +244,15 @@ export class PassingComets {
     if (comet.dir.lengthSq() < 0.001) comet.dir.set(1, 0, 0);
     comet.dir.normalize();
 
+    // Alguns cometas cruzam o céu apontando a cauda para regiões de relíquias
+    if (this.relicHint && Math.random() < 0.58) {
+      const towardRelic = this.relicHint.clone().sub(comet.pos);
+      if (towardRelic.lengthSq() > 1) {
+        towardRelic.normalize();
+        comet.dir.lerp(towardRelic, 0.72).normalize();
+      }
+    }
+
     comet.speed = 11 + Math.random() * 10;
     comet.initialized = true;
   }
@@ -247,9 +264,22 @@ export class PassingComets {
     }
   }
 
+  setVeil(veil) {
+    this.activeCount = Math.max(1, Math.min(MAX_COMETS, getSkyProfile(veil).cometCount));
+  }
+
+  setRelicHint(position) {
+    this.relicHint = position ? position.clone() : null;
+  }
+
   update(dt, elapsed, playerPosition) {
     for (let idx = 0; idx < this.comets.length; idx++) {
       const comet = this.comets[idx];
+      const active = idx < this.activeCount;
+      comet.root.visible = active;
+      comet.wakePoints.visible = active;
+      if (!active) continue;
+
       if (!comet.initialized) {
         this._respawnComet(comet, playerPosition, true);
       }

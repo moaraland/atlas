@@ -36,11 +36,11 @@ export const VEILS = {
       keyIntensity: 2.1,
       rimColor: '#5fb8ff',
       rimIntensity: 0.85,
-      nebula: ['#3d6ea8', '#caa15e', '#7a5cc0', '#2f8f86'],
+      nebula: ['#3d6ea8', '#5a86c4', '#7a9ad4', '#2f5f96'],
       bloomStrength: 0.68,
       bloomHushed: 0.32,
       rarities: { comum: 0.65, raro: 0.25, epica: 0.1 },
-      anomalies: { shockwave: 0.5, blackHole: 0.05, magnetar: 0.07 },
+      anomalies: { shockwave: 0.5, blackHole: 0.07, magnetar: 0.07 },
       audio: {
         rootsHz: [55, 61.74, 49, 41.2], // A1, B1, G1, E1
         filterBase: 320,
@@ -64,11 +64,11 @@ export const VEILS = {
       keyIntensity: 2.05,
       rimColor: '#5fe0c9',
       rimIntensity: 0.9,
-      nebula: ['#237c82', '#3d6ea8', '#b89458', '#44a89d'],
+      nebula: ['#237c82', '#3aa8a0', '#5fe0c9', '#2f6f86'],
       bloomStrength: 0.7,
       bloomHushed: 0.33,
       rarities: { comum: 0.6, raro: 0.28, epica: 0.12 },
-      anomalies: { shockwave: 0.54, blackHole: 0.06, magnetar: 0.09 },
+      anomalies: { shockwave: 0.54, blackHole: 0.08, magnetar: 0.09 },
       audio: {
         rootsHz: [61.74, 65.41, 55, 49], // B1, C2, A1, G1
         filterBase: 380,
@@ -96,7 +96,7 @@ export const VEILS = {
       bloomStrength: 0.72,
       bloomHushed: 0.34,
       rarities: { comum: 0.54, raro: 0.31, epica: 0.15 },
-      anomalies: { shockwave: 0.58, blackHole: 0.08, magnetar: 0.11 },
+      anomalies: { shockwave: 0.58, blackHole: 0.11, magnetar: 0.11 },
       audio: {
         rootsHz: [49, 43.65, 41.2, 51.91], // G1, F1, E1, G#1
         filterBase: 300,
@@ -120,11 +120,11 @@ export const VEILS = {
       keyIntensity: 2.2,
       rimColor: '#d4b172',
       rimIntensity: 0.9,
-      nebula: ['#256e6a', '#b88d4c', '#3c7a76', '#8f6b3e'],
+      nebula: ['#b88d4c', '#d4b172', '#8f6b3e', '#c9a066'],
       bloomStrength: 0.74,
       bloomHushed: 0.34,
       rarities: { comum: 0.48, raro: 0.34, epica: 0.18 },
-      anomalies: { shockwave: 0.62, blackHole: 0.1, magnetar: 0.13 },
+      anomalies: { shockwave: 0.62, blackHole: 0.12, magnetar: 0.13 },
       audio: {
         rootsHz: [55, 65.41, 73.42, 49], // A1, C2, D2, G1
         filterBase: 410,
