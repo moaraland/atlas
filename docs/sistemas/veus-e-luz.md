@@ -12,7 +12,7 @@ Sentir que o cosmos **responde e se aprofunda** conforme você se afasta e carre
 ### Comportamento que queremos cultivar
 - Alternar livremente entre **derivar longe** (curiosidade pelo próximo véu) e **desviar da rota para recolher relíquias** (curiosidade pela luz e pela coleção).
 - Perceber a mudança de região/véu pelos sentidos (cor do vazio, névoa, respiração musical, silhuetas de fenômenos) antes mesmo de olhar o HUD.
-- Usar `E` (comungar) e `Tab` (Carta Estelar) com prazer crescente à medida que a sonda desperta sua percepção.
+- Usar `E` (escutar) e `Tab` (Carta Estelar) com prazer crescente à medida que a sonda desperta sua percepção.
 
 ### Ligação com os Pilares e necessidades do jogador
 - **Pilar 1 (Deriva sem punição, com presença):** nenhum véu exige quantidade mínima de luz, nada é perdido ao ser desorientado e não há falha.
@@ -58,7 +58,7 @@ O sistema tem **dois eixos paralelos e independentes** (sem portão entre eles):
   - **Fontes:** exclusivamente coleta de relíquias (`comum = 8 ✦`, `raro = 22 ✦`, `épica = 60 ✦`). Valor médio no Véu I: `~16,7 ✦/relíquia`; no Véu V: `~24,5 ✦/relíquia`. Relíquias já coletadas permanecem coletadas ao revisitar um chunk na mesma sessão (chave determinística `chunkKey:relicIndex`, conforme P-010 / 2A).
   - **Destinos:** **não há gasto/subtração** (zero loja, zero perda). A luz acumulada na viagem aciona **estágios cumulativos de ressonância** da sonda de forma automática; conforme P-003, cada nova visita recomeça no Estágio 0 (preservando o arco de 5–10 min), enquanto coleção, véus já alcançados e descobertas persistem no diário local (`localStorage`).
 - **Saídas ao atingir um estágio de Luz:**
-  1. **Percepção:** aumento gradual e contido do alcance do radar, do alcance/duração de `E` (comungar), do raio de atração magnética das relíquias e do alcance da Carta Estelar (`Tab`).
+  1. **Percepção:** aumento gradual e contido do alcance do radar, do alcance/duração de `E` (escutar), do raio de atração magnética das relíquias e do alcance da Carta Estelar (`Tab`).
   2. **Presença visual da sonda:** crescimento sutil do halo, da luz local (`probeLight`), do brilho dos anéis giroscópicos e da cauda (`PlayerTrail`), respeitando `Q` (silêncio) e funcionando tanto no modelo procedural quanto em `probe.glb` externo.
   3. **Retorno emocional:** apenas presença audiovisual na sonda (pulso luminoso suave + acorde harmônico delicado) e frase poética curta dedicada ao despertar do estágio — sem modal, sem pausa e sem texto/indicador novo fixo no HUD (conforme P-010 / 3A).
 
@@ -93,7 +93,7 @@ Todos os números abaixo devem morar em dado externo (ex.: `src/data/veilsAndLig
 | `LIGHT_STAGES[].threshold` | `[0, 60, 160, 320, 550]` | `±25%` cada | Limiares dos estágios 0–4 |
 | `LIGHT_STAGES[].radarRange` | `[260, 280, 300, 320, 340]` | `240 – 400` | Alcance normal do radar |
 | `LIGHT_STAGES[].communeRange` | `[700, 800, 920, 1050, 1200]` | `650 – 1400` | Alcance do radar em `E` |
-| `LIGHT_STAGES[].communeDurationMs` | `[6000, 6500, 7000, 7500, 8000]` | `5000 – 10000` | Duração de `E` (comungar) |
+| `LIGHT_STAGES[].communeDurationMs` | `[6000, 6500, 7000, 7500, 8000]` | `5000 – 10000` | Duração de `E` (escutar) |
 | `LIGHT_STAGES[].starChartRange` | `[1800, 1950, 2150, 2400, 2600]` | `1600 – 3000` | Alcance da Carta Estelar (`Tab`) |
 | `LIGHT_STAGES[].magnetRadius` | `[30, 32, 34, 36, 38]` | `28 – 45` | Raio de atração magnética das relíquias |
 | `LIGHT_STAGES[].haloScaleMult` | `[1.0, 1.12, 1.24, 1.36, 1.48]` | `1.0 – 1.65` | Escala do halo da sonda |
@@ -110,7 +110,7 @@ Todos os números abaixo devem morar em dado externo (ex.: `src/data/veilsAndLig
 ### Explorações (exploits) conhecidas
 1. **Girar em círculos no mesmo lugar para subir de Véu:** mantemos `driftDistance` acumulada (P-010 / 1A) para preservar liberdade total no 3D sem regressão. Como não há competição nem portão — e relíquias do mesmo chunk não renascem na sessão (P-010 / 2A) — a própria curiosidade por novos chunks e relíquias desestimula girar parado.
 2. **Sair e voltar de um chunk para re-coletar a mesma relíquia:** **mitigado (P-010 / 2A)** — `ChunkManager` registra em memória na sessão as relíquias já coletadas por chave determinística (`chunkKey:relicIndex`) e omite essas entradas caso o chunk seja recarregado.
-3. **Spam de `E` (comungar):** não gera luz nem véu, apenas mantém o alcance ampliado indefinidamente; será tratado junto da revisão de `Tab`/`E` (fora deste doc).
+3. **Spam de `E` (escutar):** não gera luz nem véu, apenas mantém o alcance ampliado indefinidamente; será tratado junto da revisão de `Tab`/`E` (fora deste doc).
 
 ### Casos extremos
 - **Zero (`0` distância, `0 ✦`):** Véu I, Estágio 0 — comportamento idêntico ao início limpo da `v0.1.0`; nenhum cálculo divide por zero ou lê índice negativo.

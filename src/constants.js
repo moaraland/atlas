@@ -46,8 +46,26 @@ export const PLAYER = {
   lookSensitivity: 0.0022,
   pitchLimit: Math.PI / 2 - 0.05,
   magnetRadius: 30,
-  magnetStrength: 14,
-  collectRadius: 3.5,
+  magnetStrength: 26,
+  collectRadius: 7,
+};
+
+// Leitura, aproximação, coleta e spawn das relíquias — números ajustáveis.
+export const RELIC = {
+  collectRadius: PLAYER.collectRadius,
+  magnetStrength: PLAYER.magnetStrength,
+  magnetSpeedBoost: 1.15, // reforço extra no impulso (speedRatio → 1)
+  approachRadius: 60,
+  haloBaseScale: { comum: 5.6, raro: 6.6, epica: 7.8 },
+  diffractionScale: { comum: 6.8, raro: 8.0, epica: 9.4 },
+  minAngularSize: 0.02, // radianos ~ tamanho mínimo aparente à distância
+  nearbyRadius: 150,
+  nearbyCount: 2,
+  nearbyMinRadius: 58,
+  clusterChance: 0.55,
+  clusterSpread: 68,
+  spawnMargin: 14,
+  startFocusRadius: 138,
 };
 
 export const CAMERA = {

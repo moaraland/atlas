@@ -26,6 +26,8 @@ import { AmbientPad } from './audio/AmbientPad.js';
 import { Soundtrack } from './audio/Soundtrack.js';
 import { MusicDirector } from './audio/MusicDirector.js';
 import { Sfx } from './audio/Sfx.js';
+import { RelicCaptureFx } from './fx/RelicCaptureFx.js';
+import { relicApproachFactor } from './world/relicLogic.js';
 import { PoeticText } from './ui/PoeticText.js';
 import { CollectionPanel } from './ui/CollectionPanel.js';
 import { StarChart } from './ui/StarChart.js';
@@ -58,6 +60,7 @@ const trail = new PlayerTrail(scene, bus);
 const postFX = new PostFX(renderer, scene, camera);
 const atmosphere = new VeilAtmosphere({ scene, hemiLight, keyLight, rimLight, postFX, bus });
 const chunkManager = new ChunkManager(scene, bus);
+const relicCaptureFx = new RelicCaptureFx(scene);
 
 const hud = new Hud(hudRoot, bus, state);
 new Toast(hudRoot, bus);
@@ -174,14 +177,33 @@ function animate() {
     player.prevPosition,
     camera.position,
     running,
+    player.getSpeedRatio(),
   );
+  relicCaptureFx.update(dt, player.position);
   if (running) {
-    collected.forEach((relic) => state.collectRelic(relic));
+    collected.forEach((relic) => {
+      relicCaptureFx.spawn(relic.position, relic.config.color, player.position);
+      state.collectRelic(relic);
+    });
     const relics = chunkManager.getActiveRelics();
     const shockwaves = chunkManager.getActiveShockwaves();
     const blackHoles = chunkManager.getActiveBlackHoles();
     const magnetars = chunkManager.getActiveMagnetars();
     radar.update(player.position, player.getForward(), relics, shockwaves, blackHoles, magnetars);
+
+    let nearestRelic = null;
+    let nearestDist = Infinity;
+    for (const relic of relics) {
+      const d = relic.position.distanceTo(player.position);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearestRelic = relic;
+      }
+    }
+    sfx.setRelicApproach(
+      nearestRelic ? relicApproachFactor(nearestDist) : 0,
+      nearestRelic?.rarity ?? 'comum',
+    );
     bus.emit('starchart-data', {
       relics,
       shockwaves,
@@ -232,6 +254,7 @@ window.__deriva = {
   soundtrack,
   music,
   chunkManager,
+  relicCaptureFx,
   disoriented,
   collectionPanel,
   starChart,

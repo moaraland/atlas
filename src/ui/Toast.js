@@ -39,7 +39,11 @@ export class Toast {
     newFindEl.className = 'new-find';
     newFindEl.textContent = 'novo achado';
 
-    this.el.append(nameEl, rarityEl, newFindEl);
+    const metaEl = document.createElement('span');
+    metaEl.className = 'meta';
+    metaEl.append(rarityEl, newFindEl);
+
+    this.el.append(nameEl, metaEl);
 
     setTimeout(() => {
       this.el.classList.remove('visible');

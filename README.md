@@ -22,7 +22,7 @@ Abra http://localhost:5173/ e clique (ou pressione `Enter`/`Space`) para começa
 | `mouse` | olhar (Pointer Lock) |
 | `WASD` | deriva (impulso relativo ao olhar) |
 | `shift` | impulso (*surge*) |
-| `E` | comungar — amplia temporariamente o alcance do radar |
+| `E` | escutar — amplia temporariamente o alcance do radar |
 | `tab` | Carta Estelar — visão ampla de relíquias e anomalias |
 | `C` | coleção e diário local (libera o cursor) |
 | `Q` | silêncio — suaviza volume, brilho HDR e pulsações da UI |
@@ -32,7 +32,7 @@ Abra http://localhost:5173/ e clique (ou pressione `Enter`/`Space`) para começa
 ## Sistemas
 
 - **Véus (I → V + ciclo VI+):** conforme a distância de deriva acumula, o cosmos transita suavemente (~10 s) em paleta, névoa, iluminação 3-pontos, bloom, harmonia musical (`AmbientPad`, quando o fallback procedural está ativo) e perfil dos novos chunks (pesos de raridade, nebulosas e chances de anomalias com tetos seguros no Véu V e ciclo harmônico em VI+).
-- **Luz (`✦`, Estágios 0 → 4):** relíquias (`comum = 8 ✦`, `raro = 22 ✦`, `épica = 60 ✦`) despertam a sonda sem gasto nem loja, ampliando alcance do radar, `E` comungar, Carta Estelar (`Tab`), atração magnética e presença visual (halo, luz local, trilha e destaque sutil na Carta a partir do Estágio 3). Relíquias coletadas não reaparecem ao revisitar chunks na mesma sessão.
+- **Luz (`✦`, Estágios 0 → 4):** relíquias (`comum = 8 ✦`, `raro = 22 ✦`, `épica = 60 ✦`) despertam a sonda sem gasto nem loja, ampliando alcance do radar, `E` escutar, Carta Estelar (`Tab`), atração magnética e presença visual (halo, luz local, trilha e destaque sutil na Carta a partir do Estágio 3). Relíquias coletadas não reaparecem ao revisitar chunks na mesma sessão.
 - **Diário local (`localStorage`):** cada nova visita começa fresca no **Véu I / Estágio 0**, enquanto o painel `C` guarda coleção, descobertas e o véu mais distante entre sessões — com botão discreto para limpar memória e fallback silencioso em memória caso `localStorage` esteja indisponível.
 - **Anomalias:** ondas de choque (aberração cromática + inversão temporária de controles por ~5,5 s), buracos negros (atração gravitacional + lente/disco de acreção) e magnetares (pulsos periódicos desorientadores).
 - **Zonas e voz poética:** macro-zonas nomeadas proceduralmente, frases poéticas em português e trilha de fundo (arquivo CC ou pad generativo de fallback). Mute (`M`) e silêncio (`Q`) atuam no volume master, inclusive na trilha.

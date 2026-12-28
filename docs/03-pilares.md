@@ -25,7 +25,7 @@ Um pilar é uma promessa que decide discussões.
 ## Pilar 3: Curiosidade no infinito, não lista de tarefas
 - **Promessa ao jogador:** Você escolhe o rumo, o ritmo e o momento de parar; o mundo convida com sinais sutis em vez de mandar.
 - **Na prática, isso significa:**
-  - Navegar alterna entre leitura imediata (radar + seta para a relíquia mais próxima + pulso `E` comungar) e leitura ampla (Carta Estelar em `Tab`), deixando o jogador escolher seu próximo destino.
+  - Navegar alterna entre leitura imediata (radar + seta para a relíquia mais próxima + pulso `E` escutar) e leitura ampla (Carta Estelar em `Tab`), deixando o jogador escolher seu próximo destino.
   - Relíquias, zonas nomeadas e anomalias raras existem para recompensar desvio de rota e observação, sem impor caminho obrigatório.
   - Qualquer camada futura de progressão (véus, luz, descobertas) deve abrir novas sensações ou curiosidades, não obrigar repetição mecânica.
 - **Quando duas ideias brigam, este pilar escolhe:** Entre uma missão fixa ("colete 10 relíquias raras para avançar de nível") vs. um fenômeno ou relíquia rara visível à distância que o jogador decide investigar por vontade própria, este pilar escolhe a atração por curiosidade.

@@ -106,7 +106,7 @@ Sugestões curtas em minúsculas para o painel `C` (coleção + diário local em
 | **Botão de limpar memória** | `'limpar memória'` | Discreto no rodapé do painel; sem ícone chamativo nem vermelho agressivo. |
 | **Confirmação silenciosa** *(inline, sem modal)* | `'apagar o que foi guardado?'` · `'sim, limpar'` / `'deixar'` | Troca o botão no próprio lugar (dois cliques calmos). |
 | **Retorno após limpar** | `'a memória voltou ao silêncio.'` | Frase breve no rodapé por ~3 s (ou retorna direto ao estado vazio). |
-| **Legenda `Tab` (`P-009 / 1A`)** | `StartScreen`: `tab — carta` · `Hud`: `tab carta` | Segue exatamente a formatação das demais teclas (`E — comungar`, `C — coleção`). |
+| **Legenda `Tab` (`P-009 / 1A`)** | `StartScreen`: `tab — carta` · `Hud`: `tab carta` | Segue exatamente a formatação das demais teclas (`E — escutar`, `C — coleção`). |
 
 ---
 

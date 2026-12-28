@@ -249,7 +249,11 @@ html, body {
   bottom: 4.2rem;
   left: 50%;
   transform: translateX(-50%) translateY(10px);
-  padding: 0.55rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.18rem;
+  padding: 0.62rem 1.2rem 0.58rem;
   border: 1px solid rgba(169, 191, 224, 0.25);
   border-radius: 6px;
   background: rgba(8, 11, 22, 0.72);
@@ -266,9 +270,18 @@ html, body {
   transform: translateX(-50%) translateY(0);
 }
 
-.toast .name { font-weight: 600; }
-.toast .rarity { margin-left: 0.5rem; font-size: 0.7rem; color: var(--hud-dim); }
-.toast .new-find { margin-left: 0.5rem; font-style: italic; opacity: 0.8; }
+.toast .name {
+  font-weight: 600;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}
+.toast .meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+.toast .rarity { font-size: 0.7rem; color: var(--hud-dim); }
+.toast .new-find { font-style: italic; opacity: 0.8; font-size: 0.72rem; }
 
 .toast.rarity-comum .name { color: var(--accent-comum); }
 .toast.rarity-raro .name { color: var(--accent-raro); }

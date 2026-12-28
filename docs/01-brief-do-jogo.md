@@ -9,7 +9,7 @@
 - **Fantasia central:** Ser uma pequena sonda errante em um cosmos vasto e melancólico, recolhendo vestígios de luz esquecidos pelo vazio enquanto aprende a fluir com — e não vencer — as forças do espaço.
 - **Loop de 30 segundos *(ativo na v0.1.0)*:**
   1. Derivar livremente em 3D (`WASD`, mouse e `Shift` impulso) sob trilha procedural.
-  2. Ler o entorno pelo radar circular (`E` comungar amplia alcance por 6s) ou pela Carta Estelar (`Tab`).
+  2. Ler o entorno pelo radar circular (`E` escutar amplia alcance por 6s) ou pela Carta Estelar (`Tab`).
   3. Contornar ondas de choque, pulsos de magnetares (ambos desorientam e invertem `WASD` por 5,5s) e o puxão gravitacional de buracos negros.
   4. Aproximar-se de uma relíquia (`comum`, `raro` ou `épica`) até a atração magnética recolhê-la, recebendo retorno sonoro, pontos de **luz** (`✦`), entrada na coleção (`C`) e eventual frase poética.
 - **Loop de 5 a 10 minutos *(aprovado em P-002 — ver `docs/sistemas/veus-e-luz.md`)*:**

@@ -74,6 +74,44 @@ export function createRadialGlowTexture(exponent = 2, size = 128) {
   return texture;
 }
 
+// Cruz de difração em 4 pontas — silhueta de relíquia, distinta de estrela e de anel.
+export function createDiffractionTexture(size = 128) {
+  const key = `diffraction-${size}`;
+  if (cache.has(key)) return cache.get(key);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const half = size / 2;
+  const imageData = ctx.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (x - half) / half;
+      const dy = (y - half) / half;
+      const ax = Math.abs(dx);
+      const ay = Math.abs(dy);
+      const radial = Math.min(1, Math.sqrt(dx * dx + dy * dy));
+      const spikeX = Math.pow(Math.max(0, 1 - ay * 7.5), 1.8) * Math.pow(Math.max(0, 1 - ax), 0.55);
+      const spikeY = Math.pow(Math.max(0, 1 - ax * 7.5), 1.8) * Math.pow(Math.max(0, 1 - ay), 0.55);
+      const core = Math.pow(Math.max(0, 1 - radial), 2.4);
+      const alpha = Math.min(1, spikeX * 0.95 + spikeY * 0.95 + core * 0.7);
+      const idx = (y * size + x) * 4;
+      imageData.data[idx] = 255;
+      imageData.data[idx + 1] = 255;
+      imageData.data[idx + 2] = 255;
+      imageData.data[idx + 3] = Math.round(alpha * 255);
+    }
+  }
+  ctx.putImageData(imageData, 0, 0);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  cache.set(key, texture);
+  return texture;
+}
+
 // Textura FBM tileável (seamless) usada como fallback procedural para shaders
 // volumétricos quando public/textures/fx/noise-fbm.png não está presente.
 export function createFbmNoiseTexture(size = 256) {

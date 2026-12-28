@@ -4,6 +4,7 @@ import { mulberry32, chunkSeed } from '../core/Rng.js';
 import { randInt } from '../utils/MathUtils.js';
 import { createNebulaCloud, disposeNebulaCloud } from './NebulaClouds.js';
 import { Relic } from './Relics.js';
+import { planRelicPositions } from './relicSpawn.js';
 import { Shockwave } from './Shockwaves.js';
 import { BlackHole } from './BlackHole.js';
 import { Magnetar } from './Magnetar.js';
@@ -70,24 +71,6 @@ export class ChunkManager {
       nebulas.push(cloud);
     }
 
-    const relicCount = randInt(rng, WORLD.relicsPerChunk.min, WORLD.relicsPerChunk.max);
-    for (let i = 0; i < relicCount; i++) {
-      const rx = origin.x + rng() * size;
-      const ry = origin.y + rng() * size;
-      const rz = origin.z + rng() * size;
-      const relicSeed = Math.floor(rng() * 0xffffffff);
-      const relicId = makeRelicKey(cKey, i);
-      if (this.relicTracker.isKeyCollected(relicId)) continue;
-
-      const pos = new THREE.Vector3(rx, ry, rz);
-      const relic = new Relic(mulberry32(relicSeed), pos, {
-        id: relicId,
-        rarityWeights: profile.rarities,
-      });
-      group.add(relic.object3D);
-      relics.push(relic);
-    }
-
     if (rng() < profile.anomalies.shockwave) {
       const pos = new THREE.Vector3(
         origin.x + rng() * size,
@@ -117,6 +100,44 @@ export class ChunkManager {
       );
       magnetar = new Magnetar(rng, pos);
       group.add(magnetar.object3D);
+    }
+
+    const relicCount = randInt(rng, WORLD.relicsPerChunk.min, WORLD.relicsPerChunk.max);
+    const anchors = [
+      ...nebulas.map((cloud) => cloud.position),
+      ...shockwaves.map((sw) => sw.position),
+    ];
+    if (blackHole) anchors.push(blackHole.position);
+    if (magnetar) anchors.push(magnetar.position);
+
+    const startFocus =
+      cx === 0 && cy === 0 && cz === 0 ? { x: 0, y: 0, z: 0 } : null;
+    const planned = planRelicPositions({
+      rng,
+      origin,
+      size,
+      count: relicCount,
+      anchors,
+      startFocus,
+    });
+
+    for (let i = 0; i < relicCount; i++) {
+      const relicSeed = Math.floor(rng() * 0xffffffff);
+      const relicId = makeRelicKey(cKey, i);
+      if (this.relicTracker.isKeyCollected(relicId)) continue;
+
+      const plannedPos = planned[i] || {
+        x: origin.x + rng() * size,
+        y: origin.y + rng() * size,
+        z: origin.z + rng() * size,
+      };
+      const pos = new THREE.Vector3(plannedPos.x, plannedPos.y, plannedPos.z);
+      const relic = new Relic(mulberry32(relicSeed), pos, {
+        id: relicId,
+        rarityWeights: profile.rarities,
+      });
+      group.add(relic.object3D);
+      relics.push(relic);
     }
 
     // Se public/models/props/asteroid-01.glb existir, instancia fragmentos espaciais via InstancedMesh
@@ -152,6 +173,7 @@ export class ChunkManager {
     playerPrevPosition,
     cameraPosition = playerPosition,
     canCollect = true,
+    playerSpeedRatio = 0,
   ) {
     const size = WORLD.chunkSize;
     const cx = Math.floor(playerPosition.x / size);
@@ -197,6 +219,8 @@ export class ChunkManager {
           playerPrevPosition,
           this.magnetRadius,
           canCollect,
+          cameraPosition,
+          playerSpeedRatio,
         );
         if (canCollect && justCollected) {
           if (relic.id) this.relicTracker.markKeyCollected(relic.id);
