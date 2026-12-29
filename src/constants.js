@@ -84,9 +84,9 @@ export const RELIC = {
   magnetStrength: PLAYER.magnetStrength,
   magnetSpeedBoost: 1.15, // reforço extra no impulso (speedRatio → 1)
   approachRadius: 60,
-  haloBaseScale: { comum: 5.6, raro: 6.6, epica: 7.8 },
-  diffractionScale: { comum: 6.8, raro: 8.0, epica: 9.4 },
-  minAngularSize: 0.02, // radianos ~ tamanho mínimo aparente à distância
+  haloBaseScale: { comum: 4.5, raro: 5.3, epica: 6.3 },
+  diffractionScale: { comum: 5.4, raro: 6.4, epica: 7.6 },
+  minAngularSize: 0.0135, // radianos ~ tamanho mínimo aparente delicado à distância
   nearbyRadius: 150,
   nearbyCount: 2,
   nearbyMinRadius: 58,

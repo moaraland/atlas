@@ -380,12 +380,14 @@ export class Relic {
       approachFactor: approach,
     });
 
+    const distCalm = 1 - 0.3 * THREE.MathUtils.smoothstep(camDist, 240, 1000);
+
     this.halo.scale.setScalar(haloSize);
-    this.halo.material.opacity = 0.4 + 0.16 * pulse + approach * 0.18;
+    this.halo.material.opacity = (0.36 + 0.14 * pulse) * distCalm + approach * 0.2;
     this.halo.material.color.copy(this.haloColor).lerp(WARM_HALO, relicApproachWarmth(approach));
 
     this.diffraction.scale.set(diffractionSize, diffractionSize, 1);
-    this.diffraction.material.opacity = 0.46 + 0.14 * pulse + approach * 0.16;
+    this.diffraction.material.opacity = (0.42 + 0.13 * pulse) * distCalm + approach * 0.18;
     this.diffraction.material.rotation += dt * (0.12 + approach * 0.18);
     this.diffraction.material.color
       .copy(this.haloColor)

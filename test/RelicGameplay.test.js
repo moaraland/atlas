@@ -70,12 +70,13 @@ describe('coleta e aproximação de relíquias', () => {
   });
 
   it('mantém tamanho aparente mínimo do farol à distância', () => {
-    const near = relicBeaconWorldSize({ distance: 18, baseScale: 5.6, approachFactor: 0 });
-    const far = relicBeaconWorldSize({ distance: 320, baseScale: 5.6, approachFactor: 0 });
-    const approaching = relicBeaconWorldSize({ distance: 24, baseScale: 5.6, approachFactor: 1 });
+    const baseScale = RELIC.haloBaseScale.comum;
+    const near = relicBeaconWorldSize({ distance: 18, baseScale, approachFactor: 0 });
+    const far = relicBeaconWorldSize({ distance: 480, baseScale, approachFactor: 0 });
+    const approaching = relicBeaconWorldSize({ distance: 24, baseScale, approachFactor: 1 });
 
     assert.ok(far > near);
-    assert.ok(far >= 320 * RELIC.minAngularSize - 1e-9);
+    assert.ok(far >= 480 * RELIC.minAngularSize - 1e-9);
     assert.ok(approaching > near);
   });
 });
