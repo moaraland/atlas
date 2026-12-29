@@ -227,6 +227,14 @@ export const GravitationalLensingShader = {
       return -viewZ;
     }
 
+    float lensDepthMask(int index, float pixelDist) {
+      return smoothstep(
+        uLensDistance[index] - uLensWorldHorizon[index] * uDepthSoftness,
+        uLensDistance[index] + uLensWorldHorizon[index] * 0.45,
+        pixelDist
+      );
+    }
+
     vec2 applyLens(vec2 uv, int index, float pixelDist) {
       vec2 center = uLensCenter[index];
       float fade = uLensFade[index];
@@ -239,11 +247,7 @@ export const GravitationalLensingShader = {
       if (falloff <= 0.001) return uv;
 
       float horizon = max(uLensHorizon[index], 0.0015);
-      float depthMask = smoothstep(
-        uLensDistance[index] - uLensWorldHorizon[index] * uDepthSoftness,
-        uLensDistance[index] + uLensWorldHorizon[index] * 0.45,
-        pixelDist
-      );
+      float depthMask = lensDepthMask(index, pixelDist);
       float strength = falloff * depthMask * fade;
       if (strength <= 0.001) return uv;
 
@@ -278,7 +282,8 @@ export const GravitationalLensingShader = {
         float einstein = max(uLensEinstein[i], 0.001);
         float ring = exp(-pow((r - einstein) / max(einstein * 0.38, 0.004), 2.0));
         float falloff = 1.0 - smoothstep(uLensInfluence[i] * 0.16, uLensInfluence[i], r);
-        float localArc = ring * falloff * uLensFade[i];
+        float depthMask = lensDepthMask(i, pixelDist);
+        float localArc = ring * falloff * depthMask * uLensFade[i];
         if (localArc > arc) {
           arc = localArc;
           tangent = r > 1e-5 ? vec2(-delta.y / uAspect, delta.x) / r : vec2(0.0);

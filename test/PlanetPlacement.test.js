@@ -73,4 +73,27 @@ describe('planetPlacement', () => {
     assert.ok(near.wanderers.some((item) => item.id === body.id));
     assert.ok(far.wanderers.some((item) => item.id === body.id));
   });
+
+  it('remove e descarta mundos errantes quando a sonda sai da região próxima', async () => {
+    const THREE = await import('three');
+    const { PlanetaryBodies } = await import('../src/world/PlanetaryBodies.js');
+    const scene = new THREE.Scene();
+    const bodies = new PlanetaryBodies(scene);
+    const wanderer = bodies.findAnyWanderer();
+    assert.ok(wanderer);
+
+    bodies.update(0.016, 1, wanderer.position, scene);
+    assert.ok(bodies.wandererViews.has(wanderer.id));
+    const view = bodies.wandererViews.get(wanderer.id);
+    assert.ok(bodies.group.children.includes(view.mesh));
+
+    const farAway = {
+      x: wanderer.position.x + PLANET_LAYOUT.loadRadius * 4,
+      y: wanderer.position.y,
+      z: wanderer.position.z + PLANET_LAYOUT.loadRadius * 4,
+    };
+    bodies.update(0.016, 2, farAway, scene);
+    assert.equal(bodies.wandererViews.has(wanderer.id), false);
+    assert.equal(bodies.group.children.includes(view.mesh), false);
+  });
 });

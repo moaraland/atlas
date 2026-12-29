@@ -177,6 +177,7 @@ export class PlanetaryBodies {
     if (this.textures.has(url)) return;
 
     this.textures.set(url, null);
+    if (typeof Image === 'undefined') return;
     this.loader.load(
       url,
       (texture) => {
@@ -261,6 +262,25 @@ export class PlanetaryBodies {
     return view;
   }
 
+  _disposeView(view) {
+    if (!view) return;
+    if (view.spec?.map && this.pendingMaps.has(view.spec.map)) {
+      const remaining = this.pendingMaps.get(view.spec.map).filter((mat) => mat !== view.material);
+      if (remaining.length > 0) this.pendingMaps.set(view.spec.map, remaining);
+      else this.pendingMaps.delete(view.spec.map);
+    }
+    if (view.mesh) {
+      this.group.remove(view.mesh);
+      view.mesh.geometry?.dispose();
+    }
+    view.material?.dispose();
+    if (view.atmosphere) {
+      this.group.remove(view.atmosphere);
+      view.atmosphere.geometry?.dispose();
+      view.atmosphere.material?.dispose();
+    }
+  }
+
   update(dt, elapsed, playerPosition, scene = this.scene) {
     this.time = elapsed;
     this._syncFog(scene);
@@ -320,8 +340,8 @@ export class PlanetaryBodies {
 
     for (const [id, view] of this.wandererViews) {
       if (seen.has(id)) continue;
-      view.mesh.visible = false;
-      if (view.atmosphere) view.atmosphere.visible = false;
+      this._disposeView(view);
+      this.wandererViews.delete(id);
     }
   }
 

@@ -109,8 +109,9 @@ function placeStars(spec, center, quat, rng, starPositions, starSizes, starColor
       const spread = (rng() - 0.5) * (0.42 + rNorm * 0.45);
       const twist = spec.twist ?? 3.6;
       const theta = armBaseAngle + (Math.log(max001(rNorm)) * twist) / arms + spread;
+      const discY = Math.max(0.14, spec.axisRatio ?? 1);
       lx = Math.cos(theta) * rNorm * spec.radius;
-      ly = Math.sin(theta) * rNorm * spec.radius;
+      ly = Math.sin(theta) * rNorm * spec.radius * discY;
     }
 
     tmpVec.set(lx, ly, lz).applyQuaternion(quat).add(center);

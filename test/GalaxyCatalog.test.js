@@ -92,4 +92,12 @@ describe('catálogo de galáxias do fundo profundo', () => {
     const clusterArea = GALAXY_CLUSTER.spread * GALAXY_CLUSTER.spread;
     assert.ok(memberArea / clusterArea < 0.45, 'aglomerado deve ter respiro visual sem sobrepor membros');
   });
+
+  it('achata espirais de baixa razão de eixo para renderizar em perfil (edge-on)', async () => {
+    const { GALAXY_DISC_FRAGMENT, GALAXY_DISC_FRAGMENT_INSTANCED } = await import(
+      '../src/world/galaxyShaders.js'
+    );
+    assert.match(GALAXY_DISC_FRAGMENT, /vec2 sp = vec2\(p\.x,\s*p\.y \/ discY\)/);
+    assert.match(GALAXY_DISC_FRAGMENT_INSTANCED, /vec2 sp = vec2\(p\.x,\s*p\.y \/ discY\)/);
+  });
 });

@@ -110,4 +110,12 @@ describe('GravitationalLensing', () => {
     const closeEinstein = einsteinRadiusUv(LENSING.chunkLensRadius, 32);
     assert.ok(closeEinstein > closeDisk);
   });
+
+  it('aplica a máscara de profundidade também no borramento de arco da lente', async () => {
+    const { GravitationalLensingShader } = await import('../src/fx/gravitationalLensing.js');
+    assert.match(
+      GravitationalLensingShader.fragmentShader,
+      /float localArc = ring \* falloff \* depthMask \* uLensFade\[i\]/,
+    );
+  });
 });
