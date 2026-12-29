@@ -9,6 +9,8 @@ import { Auroras } from './world/Auroras.js';
 import { PassingComets } from './world/PassingComets.js';
 import { CosmicBackdrop } from './world/CosmicBackdrop.js';
 import { PillarsOfCreation } from './world/PillarsOfCreation.js';
+import { PlanetaryBodies } from './world/PlanetaryBodies.js';
+import { CAMERA } from './constants.js';
 import { getSkyProfile } from './data/skyProfiles.js';
 import { InputManager, requestPointerLockSafe } from './core/InputManager.js';
 import { PlayerController } from './player/PlayerController.js';
@@ -58,6 +60,7 @@ const spiralGalaxies = new SpiralGalaxies(scene, 108);
 const deepSky = new DeepSky(scene);
 const auroras = new Auroras(scene);
 const passingComets = new PassingComets(scene);
+const planets = new PlanetaryBodies(scene);
 let pillars = null;
 
 function syncSkyVeil(veil) {
@@ -173,6 +176,11 @@ function animate() {
 
   if (running) {
     const { moved, surging } = player.update(dt);
+    planets.update(dt, elapsed, player.position, scene);
+    if (planets.resolvePlayerProximity(player.position, player.velocity, dt)) {
+      player.prevPosition.copy(player.position);
+    }
+    planets.resolveCameraProximity(camera.position);
 
     const bhPull = chunkManager.getBlackHolePull(player.position);
     if (bhPull) {
@@ -261,6 +269,7 @@ function animate() {
   auroras.update(camera.position, elapsed);
   passingComets.update(dt, elapsed, player.position);
   if (pillars?.object3D.visible) pillars.update(elapsed, camera.position);
+  if (!running) planets.update(dt, elapsed, player.position, scene);
 
   postFX.render(dt, elapsed);
 }
@@ -280,6 +289,7 @@ window.__deriva = {
   soundtrack,
   music,
   chunkManager,
+  planets,
   relicCaptureFx,
   disoriented,
   collectionPanel,
@@ -338,6 +348,52 @@ window.__deriva = {
     player.position.copy(nearest.position);
     player.prevPosition.copy(nearest.position);
     return `teleportado (dist era ${best.toFixed(1)})`;
+  },
+  lookAtJupiter() {
+    const jupiter = planets.getJupiter();
+    const dx = jupiter.position.x - player.position.x;
+    const dy = jupiter.position.y - player.position.y;
+    const dz = jupiter.position.z - player.position.z;
+    return this.lookAtDirection(dx, dy, dz);
+  },
+  goNearJupiter(distance = 118) {
+    const jupiter = planets.getJupiter();
+    player.position.set(
+      jupiter.position.x + 18,
+      jupiter.position.y + 10,
+      jupiter.position.z + distance,
+    );
+    player.prevPosition.copy(player.position);
+    player.velocity.set(0, 0, 0);
+    this.lookAtJupiter();
+    return `perto do gigante ocre (${distance})`;
+  },
+  goNearWanderer(distance = 62) {
+    const wanderer = planets.findAnyWanderer();
+    if (!wanderer) return 'nenhum mundo errante encontrado';
+    player.position.set(
+      wanderer.position.x + 8,
+      wanderer.position.y + 6,
+      wanderer.position.z + distance,
+    );
+    player.prevPosition.copy(player.position);
+    player.velocity.set(0, 0, 0);
+    const dx = wanderer.position.x - player.position.x;
+    const dy = wanderer.position.y - player.position.y;
+    const dz = wanderer.position.z - player.position.z;
+    this.lookAtDirection(dx, dy, dz);
+    return `${wanderer.label} em ${wanderer.position.x.toFixed(0)}, ${wanderer.position.z.toFixed(0)}`;
+  },
+  snapFollowCamera() {
+    const forward = player.getForward();
+    const back = forward.clone().multiplyScalar(-1);
+    const localUp = new THREE.Vector3(0, 1, 0).applyQuaternion(player.quaternion);
+    camera.position
+      .copy(player.position)
+      .addScaledVector(back, CAMERA.followDistance)
+      .addScaledVector(localUp, CAMERA.followHeight);
+    camera.quaternion.copy(player.quaternion);
+    return 'camera alinhada';
   },
   goToNearestRelic() {
     const relics = chunkManager.getActiveRelics();

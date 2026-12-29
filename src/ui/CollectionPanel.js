@@ -72,7 +72,8 @@ export class CollectionPanel {
       <p class="collection-credit">
         trilha:
         <a href="https://stellardrone.bandcamp.com/album/light-years" target="_blank" rel="noopener noreferrer">“Ultra Deep Field” — Stellardrone</a><br />
-        Light Years · CC BY 3.0 / CC BY 4.0
+        Light Years · CC BY 3.0 / CC BY 4.0<br />
+        mapas planetários: NASA / JPL-Caltech / USGS
       </p>
     `;
     root.appendChild(this.el);
