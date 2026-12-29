@@ -31,6 +31,34 @@ export const WORLD = {
   magnetarChancePerChunk: 0.07,
 };
 
+// Espaçamento e ciclo de vida dos marcos grandes — reutilizável por planetas e outros tipos.
+export const LANDMARK = {
+  minDistance: {
+    blackHole: 1080,
+    magnetar: 760,
+    planet: 920,
+    default: 640,
+  },
+  fadeStart: 1320,
+  fadeEnd: 1700,
+  persistDistance: 1760,
+  appearSeconds: 1.35,
+  opening: {
+    maxSeconds: 120,
+    discoveryDistance: 438,
+    lateralOffset: 62,
+    minAngularSize: 0.034,
+    diskRadius: 22,
+    pullSafeDistance: 180,
+  },
+  deepSky: {
+    radius: 640,
+    blackHoleDir: { x: 0.45, y: 0.18, z: -0.87 },
+    blackHoleScale: 0.92,
+    magnetarDir: { x: -0.7, y: 0.35, z: 0.55 },
+  },
+};
+
 export const RARITY = {
   comum: { label: 'comum', color: PALETTE.relicComum, weight: 0.65, light: 8 },
   raro: { label: 'raro', color: PALETTE.relicRaro, weight: 0.25, light: 22 },

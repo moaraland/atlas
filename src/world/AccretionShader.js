@@ -82,6 +82,7 @@ export function createEventHorizonMaterial({ rimColor = '#ffe4bd', rimIntensity 
   return new THREE.ShaderMaterial({
     uniforms: {
       uRimColor: { value: new THREE.Color(rimColor).multiplyScalar(rimIntensity) },
+      uFade: { value: 1 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vNormal;
@@ -95,6 +96,7 @@ export function createEventHorizonMaterial({ rimColor = '#ffe4bd', rimIntensity 
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uRimColor;
+      uniform float uFade;
       varying vec3 vNormal;
       varying vec3 vViewDir;
       void main() {
@@ -102,9 +104,10 @@ export function createEventHorizonMaterial({ rimColor = '#ffe4bd', rimIntensity 
         // Centro negro absoluto que absorve luz; borda fina HDR simulando dobra gravitacional
         float photonEdge = pow(max(0.0001, 1.0 - ndv), 5.5);
         vec3 col = uRimColor * photonEdge;
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(col, uFade);
       }
     `,
+    transparent: true,
     fog: false,
   });
 }
