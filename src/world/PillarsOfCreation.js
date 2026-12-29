@@ -1,335 +1,324 @@
 import * as THREE from 'three';
+import { createRadialGlowTexture } from '../utils/ProceduralTextures.js';
+import { mulberry32 } from '../core/Rng.js';
+import { RENDER } from '../constants.js';
 
-// Pilares da Criação procedurais. Silhueta, luz e cor seguem a foto JWST NIRCam:
-// massa azul-aço inclinada, interiores escuros, bordas erodidas e fundo ferrugem irregular.
+// Monumento Cósmico Dedicado — Pilares da Criação (Textura Astronômica JWST + Paralaxe 3D):
+// - Usa a textura de alta fidelidade `public/textures/pillars.png` em 3 planos suaves escalonados
+//   em profundidade Z (fundo atmosférico, plano principal de poeira opaca e camada frontal de
+//   brilho translúcido), criando paralaxe interna real ao voar perto ou contornar o monumento.
+// - Remoção limpa do fundo preto puro (#000000) com falloff elíptico suave (zero bordas quadradas)
+//   e preservação de oclusão nos núcleos escuros de carvão/marrom-café (bloqueando estrelas atrás).
+// - Combinado com centenas de estrelas 3D reais atrás e na frente dos pilares, 5 estrelas brilhantes
+//   com raios de difração ultrafinos estilo JWST e pulsação sutil nos 2 nós vermelho-rubi das pontas.
 
-export const DEFAULT_PILLARS_POSITION = new THREE.Vector3(140, 28, -420);
-
-const VOLUME_VERTEX = /* glsl */ `
-  varying vec3 vLocalPos;
+const LAYER_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+  varying vec3 vNormalWorld;
   void main() {
-    vLocalPos = position;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vUv = uv;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    vNormalWorld = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
 
-const VOLUME_FRAGMENT = /* glsl */ `
+// Shader para os planos de poeira (NormalBlending):
+// Remove 100% do preto puro (#000000..#070606) com bordas suaves, mantendo os núcleos escuros
+// de carvão dentro dos pilares sólidos e pesados para ocluir estrelas atrás deles.
+const PILLAR_TEX_DUST_FRAGMENT = /* glsl */ `
+  uniform sampler2D uMap;
   uniform float uTime;
-  uniform float uSeed;
-  uniform vec3 uCameraLocal;
-  uniform vec3 uLightDir;
-  varying vec3 vLocalPos;
+  uniform float uOpacity;
+  uniform float uSoftBlur;
+  uniform vec3 uTint;
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+  varying vec3 vNormalWorld;
 
-  float hash13(vec3 p) {
-    p = fract(p * 0.1031);
-    p += dot(p, p.yzx + 33.33);
-    return fract((p.x + p.y) * p.z);
-  }
-
-  float noise3(vec3 p) {
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float n000 = hash13(i);
-    float n100 = hash13(i + vec3(1.0, 0.0, 0.0));
-    float n010 = hash13(i + vec3(0.0, 1.0, 0.0));
-    float n110 = hash13(i + vec3(1.0, 1.0, 0.0));
-    float n001 = hash13(i + vec3(0.0, 0.0, 1.0));
-    float n101 = hash13(i + vec3(1.0, 0.0, 1.0));
-    float n011 = hash13(i + vec3(0.0, 1.0, 1.0));
-    float n111 = hash13(i + vec3(1.0, 1.0, 1.0));
-    float nx00 = mix(n000, n100, f.x);
-    float nx10 = mix(n010, n110, f.x);
-    float nx01 = mix(n001, n101, f.x);
-    float nx11 = mix(n011, n111, f.x);
-    return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
-  }
-
-  float fbm3(vec3 p) {
-    float v = 0.57 * noise3(p);
-    v += 0.28 * noise3(p * 2.07 + vec3(1.7, 9.2, 3.4));
-    v += 0.15 * noise3(p * 4.13 + vec3(3.1, 1.4, 7.8));
-    return v;
-  }
-
-  float fbm2(vec3 p) {
-    return 0.64 * noise3(p) + 0.36 * noise3(p * 2.11 + 3.7);
-  }
-
-  float ridged(vec3 p) {
-    float n = fbm2(p);
-    return 1.0 - abs(n * 2.0 - 1.0);
-  }
-
-  float smin(float a, float b, float k) {
-    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-    return mix(b, a, h) - k * h * (1.0 - h);
-  }
-
-  float sdCapsule(vec3 p, vec3 a, vec3 b, float ra, float rb) {
-    vec3 pa = p - a;
-    vec3 ba = b - a;
-    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
-    float r = mix(ra, rb, h);
-    return length(pa - ba * h) - r;
-  }
-
-  float sdEllipsoid(vec3 p, vec3 r) {
-    float k0 = length(p / r);
-    float k1 = length(p / (r * r));
-    return k0 * (k0 - 1.0) / max(k1, 1e-4);
-  }
-
-  // Silhueta da foto, em espaço local y para cima.
-  // Crista baixa à esquerda, corpo comum, pilar dominante com cabeça em gancho,
-  // segundo pilar mais curto e um terceiro menor. Vãos escuros entre eles.
-  float pillarSdf(vec3 p) {
-    vec3 q = p;
-    q.x += 0.018 * sin(p.y * 3.1 + uSeed);
-    q.z += 0.012 * sin(p.y * 2.4 - p.x * 1.7);
-
-    // Crista inferior esquerda: vários picos, não um pé arredondado.
-    float ridge = sdCapsule(q, vec3(-0.78, -0.98, 0.04), vec3(-0.58, -0.28, 0.01), 0.22, 0.15);
-    ridge = min(ridge, sdCapsule(q, vec3(-0.68, -0.52, 0.02), vec3(-0.50, -0.02, 0.0), 0.13, 0.075));
-    ridge = min(ridge, sdCapsule(q, vec3(-0.96, -0.82, -0.01), vec3(-0.74, -0.16, 0.02), 0.09, 0.042));
-    ridge = min(ridge, sdCapsule(q, vec3(-0.50, -0.96, 0.05), vec3(-0.34, -0.36, 0.01), 0.10, 0.05));
-    ridge = min(ridge, sdEllipsoid(q - vec3(-0.62, -0.18, 0.0), vec3(0.12, 0.16, 0.08)));
-    ridge = min(ridge, sdCapsule(q, vec3(-0.88, -0.40, 0.0), vec3(-0.66, 0.00, 0.02), 0.06, 0.03));
-    ridge = min(ridge, sdCapsule(q, vec3(-0.80, -0.16, 0.01), vec3(-0.64, 0.08, 0.0), 0.045, 0.022));
-
-    // Corpo comum, mais alto que largo, ligado à crista.
-    float body = sdEllipsoid(q - vec3(-0.18, -0.08, 0.0), vec3(0.28, 0.32, 0.18));
-    body = smin(body, sdCapsule(q, vec3(-0.38, -0.34, 0.0), vec3(-0.04, 0.08, 0.02), 0.15, 0.12), 0.05);
-    body = smin(body, sdEllipsoid(q - vec3(-0.06, 0.10, 0.01), vec3(0.18, 0.20, 0.13)), 0.045);
-
-    // Pilar dominante: laje grossa inclinada e cabeça volumosa em gancho.
-    float shaft = sdCapsule(q, vec3(-0.04, 0.00, 0.0), vec3(0.16, 0.42, 0.02), 0.135, 0.10);
-    float neck = sdCapsule(q, vec3(0.14, 0.40, 0.02), vec3(0.34, 0.56, 0.0), 0.09, 0.074);
-    float head = sdEllipsoid(q - vec3(0.32, 0.66, -0.01), vec3(0.20, 0.11, 0.11));
-    float hook = sdCapsule(q, vec3(0.46, 0.62, 0.0), vec3(0.18, 0.80, -0.02), 0.075, 0.045);
-    float crown = sdCapsule(q, vec3(0.28, 0.74, 0.01), vec3(0.10, 0.88, -0.015), 0.05, 0.028);
-    head = smin(head, sdEllipsoid(q - vec3(0.40, 0.70, 0.0), vec3(0.09, 0.08, 0.07)), 0.02);
-    shaft = smin(shaft, sdEllipsoid(q - vec3(0.04, 0.22, 0.01), vec3(0.11, 0.16, 0.08)), 0.03);
-    float dominant = smin(shaft, neck, 0.024);
-    dominant = smin(dominant, smin(head, hook, 0.02), 0.022);
-    dominant = smin(dominant, crown, 0.016);
-
-    // Segundo pilar, mais curto, ponta arredondada.
-    float second = sdCapsule(q, vec3(0.02, 0.02, -0.03), vec3(0.52, 0.24, -0.02), 0.11, 0.062);
-    second = smin(second, sdEllipsoid(q - vec3(0.54, 0.25, -0.02), vec3(0.08, 0.06, 0.055)), 0.02);
-    second = smin(second, sdCapsule(q, vec3(0.32, 0.14, -0.02), vec3(0.46, 0.20, -0.01), 0.045, 0.028), 0.016);
-
-    // Terceiro pilar, menor e mais baixo.
-    float third = sdCapsule(q, vec3(0.06, -0.18, 0.02), vec3(0.46, -0.02, 0.0), 0.078, 0.042);
-    third = smin(third, sdEllipsoid(q - vec3(0.46, -0.01, 0.0), vec3(0.055, 0.04, 0.038)), 0.016);
-
-    float mass = smin(ridge, body, 0.05);
-    mass = smin(mass, dominant, 0.018);
-    mass = smin(mass, second, 0.014);
-    mass = smin(mass, third, 0.012);
-
-    // Vãos da foto: céu entre o gancho e o segundo pilar, e entre o segundo e o terceiro.
-    mass = max(mass, -sdEllipsoid(q - vec3(0.20, 0.34, 0.02), vec3(0.13, 0.15, 0.16)));
-    mass = max(mass, -sdEllipsoid(q - vec3(0.28, 0.06, 0.0), vec3(0.12, 0.10, 0.15)));
-    mass = max(mass, -sdEllipsoid(q - vec3(0.24, -0.14, 0.02), vec3(0.10, 0.07, 0.14)));
-    // Baía escura à esquerda do corpo central.
-    mass = max(mass, -sdEllipsoid(q - vec3(-0.34, 0.02, 0.06), vec3(0.10, 0.16, 0.10)));
-    // Mordidas no contorno, para a silhueta não ficar lisa.
-    mass = max(mass, -sdEllipsoid(q - vec3(-0.70, -0.48, 0.08), vec3(0.07, 0.09, 0.08)));
-    mass = max(mass, -sdEllipsoid(q - vec3(0.08, 0.52, 0.07), vec3(0.06, 0.07, 0.08)));
-    mass = max(mass, -sdEllipsoid(q - vec3(0.36, 0.18, 0.06), vec3(0.05, 0.045, 0.07)));
-    return mass;
-  }
-
-  float dustDensity(vec3 p, out float cavity, out float rimHint, out float eroded) {
-    float bound = pillarSdf(p);
-    if (bound > 0.16) {
-      cavity = 0.0;
-      rimHint = 0.0;
-      eroded = bound;
-      return 0.0;
-    }
-
-    vec3 warp = vec3(
-      fbm2(p * 2.6 + uSeed) - 0.5,
-      fbm2(p * 2.6 + vec3(4.2, uSeed, 1.1)) - 0.5,
-      fbm2(p * 2.6 + vec3(1.3, 2.8, uSeed)) - 0.5
-    );
-    vec3 pw = p + warp * 0.08;
-    float sdf = pillarSdf(pw);
-    float n = fbm3(pw * 4.2 + vec3(uSeed, 0.2, 1.4));
-    float lump = fbm2(pw * 2.15 + vec3(1.1, uSeed, 0.6)) - 0.5;
-    float ridgeN = ridged(pw * 5.6 + vec3(0.4, uSeed, 2.2));
-    float fine = ridged(pw * 8.4 + 1.7);
-    eroded = sdf - lump * 0.14 - (ridgeN - 0.5) * 0.09 - (fine - 0.5) * 0.012 - (n - 0.5) * 0.03;
-
-    float inside = smoothstep(0.02, -0.03, eroded);
-    float depth = smoothstep(0.0, -0.1, sdf);
-    cavity = clamp(smoothstep(0.36, 0.8, n) * 0.7 + depth * 0.4, 0.0, 1.0);
-
-    // Interior translúcido: o miolo escuro aparece através da borda.
-    float body = inside * mix(0.28, 0.55, 1.0 - cavity * 0.4);
-
-    float shell = exp(-pow(eroded / 0.018, 2.0));
-    rimHint = shell * smoothstep(0.05, -0.02, sdf);
-
-    float wisp = smoothstep(0.0, 0.08, -sdf) * smoothstep(-0.012, 0.05, eroded);
-    wisp *= smoothstep(0.64, 0.92, ridgeN) * 0.42;
-
-    return clamp(body + rimHint * 0.85 + wisp, 0.0, 2.0);
-  }
-
-  vec3 dustNormal(vec3 p) {
-    float e = 0.022;
-    vec2 k = vec2(1.0, -1.0);
-    vec3 n = k.xyy * pillarSdf(p + k.xyy * e)
-           + k.yyx * pillarSdf(p + k.yyx * e)
-           + k.yxy * pillarSdf(p + k.yxy * e)
-           + k.xxx * pillarSdf(p + k.xxx * e);
-    n = normalize(n + 1e-4);
-    float bump = ridged(p * 5.2) - 0.5;
-    float bump2 = fbm2(p * 3.2) - 0.5;
-    return normalize(n + vec3(bump + bump2, bump * 0.45, -bump * 0.7) * 0.7);
-  }
-
-  float rustField(vec3 p) {
-    float face = max(abs(p.x), max(abs(p.y), abs(p.z)));
-    if (face > 0.92) return 0.0;
-    float n = fbm2(p * 1.55 + vec3(2.1, uSeed, 0.4));
-    float n2 = fbm2(p * 3.1 + vec3(0.6, 1.4, uSeed));
-    // Nuvem irregular atrás dos pilares, sem encostar nas faces do volume.
-    vec3 c = (p - vec3(0.04, 0.2, -0.26)) * vec3(0.7, 0.58, 1.05);
-    float plume = smoothstep(1.2, 0.2, length(c) + (n - 0.5) * 0.8 + (n2 - 0.5) * 0.32);
-    float top = smoothstep(-1.1, -0.05, p.y * 0.75 + p.x * 0.08);
-    float behind = mix(0.0, 1.0, smoothstep(0.12, -0.35, p.z));
-    float safety = smoothstep(0.78, 0.42, face);
-    return plume * top * behind * safety * (0.4 + 0.6 * n);
-  }
-
-  vec2 hitBox(vec3 ro, vec3 rd) {
-    vec3 invRd = 1.0 / rd;
-    vec3 t0 = (-vec3(0.5) - ro) * invRd;
-    vec3 t1 = ( vec3(0.5) - ro) * invRd;
-    vec3 tmin = min(t0, t1);
-    vec3 tmax = max(t0, t1);
-    float tN = max(max(tmin.x, tmin.y), tmin.z);
-    float tF = min(min(tmax.x, tmax.y), tmax.z);
-    return vec2(tN, tF);
+  float perceptualMax(vec3 linearRgb) {
+    float m = max(max(linearRgb.r, linearRgb.g), linearRgb.b);
+    return pow(max(0.0, m), 0.454545); // linear -> sRGB aproximado
   }
 
   void main() {
-    vec3 ro = uCameraLocal;
-    vec3 rd = normalize(vLocalPos - uCameraLocal);
-    vec2 tb = hitBox(ro, rd);
-    if (tb.x > tb.y || tb.y < 0.0) discard;
+    vec2 p = (vUv - 0.5) * 2.0;
 
-    float t = max(tb.x, 0.0);
-    float tEnd = tb.y;
-    float span = max(tEnd - t, 1e-3);
-    float fine = span / 34.0;
-    t += fine * hash13(vec3(gl_FragCoord.xy, 0.37));
+    // Falloff elíptico + bordas super suaves para dissolver organicamente as pontas da falésia diagonal no vazio
+    float boxEdge = max(abs(p.x), abs(p.y));
+    float radialEdge = length(p * vec2(0.96, 0.96));
+    float borderFade = pow(smoothstep(0.99, 0.64, boxEdge), 1.35)
+                     * smoothstep(1.18, 0.78, radialEdge);
+    if (borderFade <= 0.001) discard;
 
-    vec3 col = vec3(0.0);
-    float alpha = 0.0;
-    vec3 light = normalize(uLightDir);
+    // Deriva respiratória quase imperceptível no gás (preserva a nitidez dos filamentos JWST)
+    vec2 microDrift = vec2(
+      sin(uTime * 0.14 + vUv.y * 5.0),
+      cos(uTime * 0.11 + vUv.x * 4.5)
+    ) * (0.00055 + uSoftBlur * 0.0012);
 
-    for (int i = 0; i < 56; i++) {
-      if (t > tEnd || alpha > 0.96) break;
-      vec3 p = (ro + rd * t) * 2.0;
-      float bound = pillarSdf(p);
-      float stepLen = fine;
-      if (bound > 0.12) stepLen = clamp(bound * 0.55, fine, fine * 3.2);
+    vec2 uv = clamp(vUv + microDrift, 0.002, 0.998);
+    vec3 texCol = texture2D(uMap, uv).rgb;
 
-      float rust = rustField(p);
-      if (rust > 0.01 && alpha < 0.96) {
-        float height = smoothstep(-0.9, 0.75, p.y + 0.1 * p.x);
-        vec3 rustCol = mix(vec3(0.02, 0.016, 0.03), vec3(0.48, 0.14, 0.04), height);
-        rustCol = mix(rustCol, vec3(1.05, 0.42, 0.1), smoothstep(-0.1, 0.75, p.y) * rust);
-        float rustA = clamp(rust * stepLen * 3.4, 0.0, 0.24) * (1.0 - alpha);
-        col += rustCol * rustA * 2.8;
-        alpha += rustA;
-      }
-
-      if (bound > 0.12) {
-        t += stepLen;
-        continue;
-      }
-
-      float cavity, rimHint, eroded;
-      float dens = dustDensity(p, cavity, rimHint, eroded);
-      if (dens > 0.03) {
-        vec3 n = dustNormal(p);
-        float ndl = clamp(dot(n, light), 0.0, 1.0);
-        float back = clamp(dot(n, -light), 0.0, 1.0);
-        float fres = pow(1.0 - abs(dot(n, -rd)), 2.1);
-        float ao = mix(0.18, 1.0, 1.0 - cavity);
-        float low = smoothstep(0.15, -0.78, p.y);
-
-        vec3 shadow = vec3(0.006, 0.014, 0.028);
-        vec3 steel = vec3(0.07, 0.18, 0.30);
-        vec3 silver = vec3(0.68, 0.82, 0.92);
-        vec3 ice = vec3(0.20, 0.46, 0.62);
-
-        // Interior quase negro; a luz e o azul ficam nas bordas e nas faces voltadas para cima.
-        float lit = pow(ndl, 0.75);
-        float core = smoothstep(-0.02, -0.12, eroded);
-        float skin = 1.0 - core;
-        vec3 dust = mix(vec3(0.01, 0.025, 0.045), vec3(0.10, 0.24, 0.38), 0.2 + 0.65 * lit);
-        dust *= mix(0.35, 1.0, skin);
-        dust *= mix(1.0, 0.4, cavity);
-        float edge = clamp(fres * 0.85 + rimHint * fres * 0.6, 0.0, 1.0);
-        dust = mix(dust, vec3(0.55, 0.74, 0.86), edge);
-        dust += vec3(0.62, 0.78, 0.9) * edge * 0.35;
-        dust += vec3(0.16, 0.36, 0.5) * low * 0.2;
-        float fold = ridged(p * 5.4 + vec3(uSeed, 0.3, 1.1));
-        dust *= mix(0.62, 1.18, fold);
-        dust += vec3(0.4, 0.16, 0.04) * back * rimHint * 0.04;
-        dust.b = max(dust.b, dust.r * 1.45);
-        dust.g = max(dust.g, dust.r * 1.12);
-
-        float ember = 0.0;
-        ember += exp(-length(p - vec3(0.28, 0.74, 0.02)) * 70.0);
-        ember += exp(-length(p - vec3(0.46, 0.20, 0.0)) * 78.0);
-        ember += exp(-length(p - vec3(0.38, -0.05, 0.02)) * 84.0);
-        ember += exp(-length(p - vec3(0.12, 0.56, 0.03)) * 80.0);
-        dust += vec3(0.95, 0.34, 0.08) * ember * rimHint * 0.55;
-
-        float a = clamp(dens * 0.62, 0.0, 0.9) * (1.0 - alpha);
-        col += dust * a;
-        alpha += a;
-      }
-
-      t += fine;
+    // Camada de fundo pode ter suavização muito leve para criar sensação de profundidade atmosférica
+    if (uSoftBlur > 0.001) {
+      float b = uSoftBlur;
+      vec3 blurSum = texCol * 0.40
+        + texture2D(uMap, clamp(uv + vec2(b, 0.0), 0.002, 0.998)).rgb * 0.15
+        + texture2D(uMap, clamp(uv - vec2(b, 0.0), 0.002, 0.998)).rgb * 0.15
+        + texture2D(uMap, clamp(uv + vec2(0.0, b), 0.002, 0.998)).rgb * 0.15
+        + texture2D(uMap, clamp(uv - vec2(0.0, b), 0.002, 0.998)).rgb * 0.15;
+      texCol = blurSum;
     }
 
-    if (alpha < 0.012) discard;
+    // Amostragem de vizinhança para distinguir "preto vazio externo" de "fenda escura dentro do pilar"
+    float rN = 0.015;
+    float pCenter = perceptualMax(texCol);
+    float pN1 = perceptualMax(texture2D(uMap, clamp(uv + vec2(rN, 0.0), 0.002, 0.998)).rgb);
+    float pN2 = perceptualMax(texture2D(uMap, clamp(uv - vec2(rN, 0.0), 0.002, 0.998)).rgb);
+    float pN3 = perceptualMax(texture2D(uMap, clamp(uv + vec2(0.0, rN), 0.002, 0.998)).rgb);
+    float pN4 = perceptualMax(texture2D(uMap, clamp(uv - vec2(0.0, rN), 0.002, 0.998)).rgb);
+    float pNeighbor = max(max(pN1, pN2), max(pN3, pN4));
+
+    // Tudo no fundo preto puro vira 100% transparente; núcleos escuros internos mantêm peso opaco
+    float directMask = smoothstep(0.032, 0.145, pCenter);
+    float interiorWeight = smoothstep(0.030, 0.105, pCenter) * smoothstep(0.07, 0.24, pNeighbor);
+    float alpha = max(directMask, interiorWeight * 0.92);
+
+    float denseBoost = smoothstep(0.085, 0.25, pCenter);
+    alpha = clamp(mix(alpha, 0.98, denseBoost * 0.85), 0.0, 0.98);
+
+    // Subtrai o piso residual de preto para evitar qualquer "véu cinza" sobre o espaço profundo
+    vec3 cleanCol = max(vec3(0.0), texCol - vec3(0.0007)) * uTint;
+
+    // Fade suave quando a câmera chega extremamente perto ou olha quase de quina (90°)
+    float camDist = length(cameraPosition - vWorldPos);
+    float nearFade = smoothstep(5.0, 24.0, camDist);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    float grazingFade = smoothstep(0.06, 0.28, abs(dot(normalize(vNormalWorld), V)));
+
+    float finalAlpha = alpha * borderFade * uOpacity * nearFade * grazingFade;
+    if (finalAlpha < 0.004) discard;
+    gl_FragColor = vec4(cleanCol, finalAlpha);
+  }
+`;
+
+// Shader para a 3ª camada frontal translúcida (AdditiveBlending):
+// Isola apenas os realces mais brilhantes (cristas douradas e névoa azul-ciano ionizada)
+// para criar brilho volumétrico frontal com paralaxe suave sem borrar a silhueta principal.
+const PILLAR_TEX_GLOW_FRAGMENT = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform float uTime;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  varying vec3 vWorldPos;
+  varying vec3 vNormalWorld;
+
+  float perceptualMax(vec3 linearRgb) {
+    float m = max(max(linearRgb.r, linearRgb.g), linearRgb.b);
+    return pow(max(0.0, m), 0.454545);
+  }
+
+  void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float boxEdge = max(abs(p.x), abs(p.y));
+    float borderFade = pow(smoothstep(0.98, 0.62, boxEdge), 1.4);
+    if (borderFade <= 0.001) discard;
+
+    vec2 drift = vec2(
+      cos(uTime * 0.16 + vUv.y * 4.0),
+      sin(uTime * 0.13 + vUv.x * 4.0)
+    ) * 0.0014;
+    vec2 uv = clamp(vUv + drift, 0.002, 0.998);
+
+    float b = 0.0032;
+    vec3 c0 = texture2D(uMap, uv).rgb;
+    vec3 cBlur = c0 * 0.48
+      + texture2D(uMap, clamp(uv + vec2(b, b), 0.002, 0.998)).rgb * 0.13
+      + texture2D(uMap, clamp(uv + vec2(-b, b), 0.002, 0.998)).rgb * 0.13
+      + texture2D(uMap, clamp(uv + vec2(b, -b), 0.002, 0.998)).rgb * 0.13
+      + texture2D(uMap, clamp(uv + vec2(-b, -b), 0.002, 0.998)).rgb * 0.13;
+
+    float perc = perceptualMax(cBlur);
+    // Detecta regiões ionizadas azul-ciano e cristas muito iluminadas
+    float cyanBias = clamp((cBlur.b + cBlur.g * 0.65 - cBlur.r * 1.1) * 5.0, 0.0, 1.0);
+    float brightMask = smoothstep(0.16, 0.62, perc) * 0.72 + cyanBias * smoothstep(0.05, 0.24, perc) * 0.85;
+
+    float camDist = length(cameraPosition - vWorldPos);
+    float nearFade = smoothstep(5.0, 24.0, camDist);
+    vec3 V = normalize(cameraPosition - vWorldPos);
+    float grazingFade = smoothstep(0.06, 0.28, abs(dot(normalize(vNormalWorld), V)));
+
+    float alpha = clamp(brightMask * borderFade * uOpacity * nearFade * grazingFade, 0.0, 0.55);
+    if (alpha < 0.003) discard;
+    gl_FragColor = vec4(cBlur * 1.15, alpha);
+  }
+`;
+
+// Micro-glint pulsante quase imperceptível nas pontas vermelho-rubi da textura
+const RUBY_GLINT_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  uniform float uPhase;
+  varying vec2 vUv;
+  void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+
+    float pulse = 0.82 + 0.18 * sin(uTime * 0.9 + uPhase);
+    float pin = exp(-r * 22.0);
+    float rubyHalo = exp(-r * 6.5) * 0.55;
+    vec3 col = vec3(1.0, 0.45, 0.52) * pin * 1.1 + vec3(0.95, 0.08, 0.24) * rubyHalo;
+    float alpha = clamp((pin + rubyHalo) * pulse * 0.65, 0.0, 0.85);
+    if (alpha < 0.004) discard;
+    gl_FragColor = vec4(col * pulse, alpha);
+  }
+`;
+
+// Estrelas de destaque com raios de difração hexagonais JWST ultrafinos e delicados
+const FINE_DIFFRACTION_STAR_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  uniform float uPhase;
+  uniform vec3 uStarColor;
+  varying vec2 vUv;
+
+  float razorSpike(vec2 p, vec2 dir, float tightness, float decay) {
+    float along = abs(dot(p, dir));
+    float perp = abs(dot(p, vec2(-dir.y, dir.x)));
+    return exp(-perp * tightness) * exp(-pow(along * decay, 0.88));
+  }
+
+  void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+
+    float twinkle = 0.94 + 0.06 * sin(uTime * 1.05 + uPhase);
+    float pinpoint = exp(-r * 44.0);
+    float tightAiry = exp(-r * 15.0) * 0.26;
+
+    vec2 dVert = vec2(0.0, 1.0);
+    vec2 dDiagA = vec2(0.8660254, 0.5);
+    vec2 dDiagB = vec2(0.8660254, -0.5);
+    vec2 dHoriz = vec2(1.0, 0.0);
+
+    float spikes = razorSpike(p, dVert, 170.0, 3.3) * 0.80
+                 + razorSpike(p, dDiagA, 170.0, 3.2) * 0.78
+                 + razorSpike(p, dDiagB, 170.0, 3.2) * 0.78
+                 + razorSpike(p, dHoriz, 220.0, 4.8) * 0.32;
+
+    float edgeFade = smoothstep(1.0, 0.74, r);
+    vec3 col = vec3(1.0, 0.99, 0.98) * (pinpoint * 1.55 + spikes * 0.45)
+             + uStarColor * (tightAiry + spikes * 0.72);
+    col *= twinkle * edgeFade;
+
+    float alpha = clamp((pinpoint + tightAiry + spikes * 0.82) * edgeFade, 0.0, 1.0);
+    if (alpha < 0.003) discard;
     gl_FragColor = vec4(col, alpha);
   }
 `;
 
+// Micro-estrelas 3D reais (frente e atrás dos pilares) em 1 único draw call por camada
+const MICRO_STAR_VERTEX = /* glsl */ `
+  attribute float aSize;
+  attribute vec3 aColor;
+  attribute float aPhase;
+  uniform float uTime;
+  uniform float uPixelRatio;
+  varying vec3 vColor;
+  varying float vTwinkle;
+  void main() {
+    vColor = aColor;
+    vTwinkle = 0.84 + 0.16 * sin(uTime * 1.1 + aPhase);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = clamp(aSize * uPixelRatio * (330.0 / max(1.0, -mvPos.z)), 1.4, 7.5);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const MICRO_STAR_FRAGMENT = /* glsl */ `
+  varying vec3 vColor;
+  varying float vTwinkle;
+  void main() {
+    vec2 c = (gl_PointCoord - 0.5) * 2.0;
+    float r = length(c);
+    if (r > 1.0) discard;
+    float core = exp(-r * r * 5.4);
+    float pinpoint = exp(-r * r * 19.0) * 0.65;
+    gl_FragColor = vec4(vColor * (1.0 + pinpoint) * vTwinkle, core * 0.96);
+  }
+`;
+
+export const DEFAULT_PILLARS_POSITION = new THREE.Vector3(480, -45, -360);
+export const DEFAULT_PILLARS_TEXTURE_URL = './textures/pillars.png';
+
+function createFallbackBlackTexture() {
+  const data = new Uint8Array([0, 0, 0, 255]);
+  const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class PillarsOfCreation {
+  /**
+   * @param {THREE.Scene} scene
+   * @param {{
+   *   position?: THREE.Vector3,
+   *   scale?: number,
+   *   seed?: number,
+   *   intensity?: number,
+   *   textureUrl?: string,
+   *   texture?: THREE.Texture,
+   * }} options
+   */
   constructor(scene, options = {}) {
     this.scene = scene;
     this.position = (options.position || DEFAULT_PILLARS_POSITION).clone();
-    this.scale = options.scale ?? 350;
+    this.scale = options.scale ?? 420;
     this.seed = options.seed ?? 1616;
+    this.intensity = options.intensity ?? 1.0;
+    this.textureUrl = options.textureUrl || DEFAULT_PILLARS_TEXTURE_URL;
     this.label = 'Pilares da Criação';
-    this.chartColor = '#9eb8c8';
+    this.chartColor = '#d89b52';
 
     this.ownedGeometries = [];
     this.ownedMaterials = [];
+    this.ownedTextures = [];
     this.animatedMaterials = [];
-    this.billboards = [];
+    this.texturedMaterials = [];
+    this.opacityTargets = [];
     this.starMaterials = [];
-    this._camLocal = new THREE.Vector3();
+    this.billboards = [];
 
     this.object3D = new THREE.Group();
     this.object3D.position.copy(this.position);
-    this.object3D.rotation.set(0.0, -0.08, -0.02);
 
-    this._buildMonument();
+    const initialTex = options.texture || this._trackTex(createFallbackBlackTexture());
+    this._buildMonument(initialTex);
+    this.setIntensity(this.intensity);
 
-    if (this.scene) this.scene.add(this.object3D);
+    if (options.texture) {
+      this.ready = Promise.resolve(options.texture);
+    } else {
+      this.ready = this._loadTexture(this.textureUrl);
+    }
+
+    if (this.scene) {
+      this.scene.add(this.object3D);
+    }
+
+    this._onResize = () => {
+      const pr = Math.min(window.devicePixelRatio || 1, RENDER.maxPixelRatio);
+      for (const sm of this.starMaterials) {
+        sm.uniforms.uPixelRatio.value = pr;
+      }
+    };
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('resize', this._onResize);
+    }
   }
 
   _trackGeo(geo) {
@@ -342,51 +331,337 @@ export class PillarsOfCreation {
     return mat;
   }
 
-  _buildMonument() {
-    const span = this.scale;
-    const geo = this._trackGeo(new THREE.BoxGeometry(1, 1, 1));
+  _trackTex(tex) {
+    this.ownedTextures.push(tex);
+    return tex;
+  }
+
+  _loadTexture(url) {
+    if (typeof Image === 'undefined') {
+      return Promise.resolve(null);
+    }
+    return new Promise((resolve) => {
+      const loader = new THREE.TextureLoader();
+      loader.load(
+        url,
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.wrapS = THREE.ClampToEdgeWrapping;
+          tex.wrapT = THREE.ClampToEdgeWrapping;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.anisotropy = 8;
+          tex.generateMipmaps = true;
+          tex.needsUpdate = true;
+          this._trackTex(tex);
+          this.setTexture(tex);
+          resolve(tex);
+        },
+        undefined,
+        () => resolve(null),
+      );
+    });
+  }
+
+  setTexture(tex) {
+    if (!tex) return;
+    for (const mat of this.texturedMaterials) {
+      if (mat.uniforms.uMap) {
+        mat.uniforms.uMap.value = tex;
+      }
+    }
+  }
+
+  setIntensity(factor = 1.0) {
+    this.intensity = Math.max(0, Math.min(1.2, factor));
+    for (const entry of this.opacityTargets) {
+      if (entry.uniform) {
+        entry.uniform.value = entry.base * this.intensity;
+      } else if (entry.material) {
+        entry.material.opacity = entry.base * this.intensity;
+      }
+    }
+  }
+
+  _createMicroStarLayer(rng, count, bounds, zRange, renderOrder, allowReddened = false) {
+    const positions = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const colors = new Float32Array(count * 3);
+    const phases = new Float32Array(count);
+
+    const palette = [
+      new THREE.Color('#f2f8ff'),
+      new THREE.Color('#9cd0ff'),
+      new THREE.Color('#ffe2b2'),
+      new THREE.Color('#c2ddff'),
+      ...(allowReddened ? [new THREE.Color('#ffaa66'), new THREE.Color('#e67642')] : []),
+    ];
+
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (rng() - 0.5) * bounds.x;
+      positions[i * 3 + 1] = (rng() - 0.48) * bounds.y;
+      positions[i * 3 + 2] = zRange[0] + rng() * (zRange[1] - zRange[0]);
+
+      sizes[i] = 1.15 + Math.pow(rng(), 2.3) * 2.4;
+      phases[i] = rng() * Math.PI * 2;
+
+      const baseCol = palette[Math.floor(rng() * palette.length)];
+      const lum = 0.68 + Math.pow(rng(), 1.4) * 0.92;
+      colors[i * 3] = baseCol.r * lum;
+      colors[i * 3 + 1] = baseCol.g * lum;
+      colors[i * 3 + 2] = baseCol.b * lum;
+    }
+
+    const geo = this._trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+    const pr =
+      typeof window !== 'undefined'
+        ? Math.min(window.devicePixelRatio || 1, RENDER.maxPixelRatio)
+        : 1;
+
     const mat = this._trackMat(
       new THREE.ShaderMaterial({
         uniforms: {
           uTime: { value: 0 },
-          uSeed: { value: (this.seed % 1000) * 0.017 },
-          uCameraLocal: { value: new THREE.Vector3(0, 0, 2) },
-          // Luz vinda de cima e de trás, como o brilho da foto.
-          uLightDir: { value: new THREE.Vector3(0.22, 0.62, -0.75).normalize() },
+          uPixelRatio: { value: pr },
         },
-        vertexShader: VOLUME_VERTEX,
-        fragmentShader: VOLUME_FRAGMENT,
+        vertexShader: MICRO_STAR_VERTEX,
+        fragmentShader: MICRO_STAR_FRAGMENT,
         transparent: true,
         depthWrite: false,
-        side: THREE.BackSide,
+        blending: THREE.AdditiveBlending,
         fog: false,
       }),
     );
-    this.animatedMaterials.push(mat);
-    this.volumeMesh = new THREE.Mesh(geo, mat);
-    this.volumeMesh.scale.set(span * 1.22, span * 1.34, span * 1.05);
-    this.volumeMesh.renderOrder = 12;
-    this.object3D.add(this.volumeMesh);
-    this.volumeMat = mat;
+    this.starMaterials.push(mat);
+
+    const pts = new THREE.Points(geo, mat);
+    pts.renderOrder = renderOrder;
+    return pts;
   }
 
-  applyExternalNoiseTexture() {}
+  _buildMonument(initialTex) {
+    const rng = mulberry32(this.seed);
+    const span = this.scale;
+    const unitPlane = this._trackGeo(new THREE.PlaneGeometry(1, 1));
+
+    const volumeRoot = new THREE.Group();
+    if (this.position.lengthSq() > 1) {
+      // Orienta o plano frontal na direção da origem (0,0,0) para boa leitura ao se aproximar,
+      // mantendo a paralaxe 3D real ao contornar o monumento.
+      volumeRoot.lookAt(this.position.clone().negate());
+    } else {
+      // Leve rotação espacial para o preview isolado centrado na origem
+      volumeRoot.rotation.set(0.02, -0.18, 0.0);
+    }
+    this.object3D.add(volumeRoot);
+
+    // ------------------------------------------------------------------------
+    // A. ESTRELAS 3D DE FUNDO (atrás dos pilares: bloqueadas pela poeira opaca!)
+    // ------------------------------------------------------------------------
+    const backStars = this._createMicroStarLayer(
+      rng,
+      440,
+      { x: span * 1.45, y: span * 1.35 },
+      [-span * 0.36, -span * 0.11],
+      2,
+      true,
+    );
+    volumeRoot.add(backStars);
+
+    // Bruma azul-profunda muito sutil atrás dos pilares para integração atmosférica com o vazio
+    const backHazeMat = this._trackMat(
+      new THREE.SpriteMaterial({
+        map: createRadialGlowTexture(2.3),
+        color: new THREE.Color('#0c3352'),
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+      }),
+    );
+    this.opacityTargets.push({ material: backHazeMat, base: 0.24 });
+    const backHaze = new THREE.Sprite(backHazeMat);
+    backHaze.position.set(span * 0.04, span * 0.08, -span * 0.13);
+    backHaze.scale.set(span * 0.92, span * 0.88, 1);
+    backHaze.renderOrder = 4;
+    volumeRoot.add(backHaze);
+
+    // ------------------------------------------------------------------------
+    // B. PILHA DE 3 PLANOS SUAVES COM PARALAXE 3D USANDO `pillars.png`
+    // ------------------------------------------------------------------------
+    // Plano 1 (Fundo — camada atmosférica difusa logo atrás para volume 3D sem "eco/duplicação" nas pontas)
+    const backPlaneMat = this._trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uMap: { value: initialTex },
+          uTime: { value: 0 },
+          uOpacity: { value: 0.34 },
+          uSoftBlur: { value: 0.011 },
+          uTint: { value: new THREE.Color('#687c9e') },
+        },
+        vertexShader: LAYER_VERTEX,
+        fragmentShader: PILLAR_TEX_DUST_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.NormalBlending,
+        fog: false,
+      }),
+    );
+    this.animatedMaterials.push(backPlaneMat);
+    this.texturedMaterials.push(backPlaneMat);
+    this.opacityTargets.push({ uniform: backPlaneMat.uniforms.uOpacity, base: 0.34 });
+
+    const backPlane = new THREE.Mesh(unitPlane, backPlaneMat);
+    backPlane.position.set(-span * 0.003, span * 0.002, -span * 0.034);
+    backPlane.rotation.y = -0.028;
+    backPlane.scale.setScalar(span * 1.012);
+    backPlane.renderOrder = 8;
+    volumeRoot.add(backPlane);
+
+    // Plano 2 (Hero Principal — nitidez total da captura JWST, núcleos opacos de poeira escura)
+    const heroPlaneMat = this._trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uMap: { value: initialTex },
+          uTime: { value: 0 },
+          uOpacity: { value: 1.0 },
+          uSoftBlur: { value: 0.0 },
+          uTint: { value: new THREE.Color('#ffffff') },
+        },
+        vertexShader: LAYER_VERTEX,
+        fragmentShader: PILLAR_TEX_DUST_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.NormalBlending,
+        fog: false,
+      }),
+    );
+    this.animatedMaterials.push(heroPlaneMat);
+    this.texturedMaterials.push(heroPlaneMat);
+    this.opacityTargets.push({ uniform: heroPlaneMat.uniforms.uOpacity, base: 1.0 });
+
+    const heroPlane = new THREE.Mesh(unitPlane, heroPlaneMat);
+    heroPlane.position.set(0, 0, 0);
+    heroPlane.scale.setScalar(span);
+    heroPlane.renderOrder = 12;
+    volumeRoot.add(heroPlane);
+
+    // Plano 3 (Frontal Translúcido — brilho suave das cristas ciano/douradas com paralaxe sutil à frente)
+    const frontGlowMat = this._trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uMap: { value: initialTex },
+          uTime: { value: 0 },
+          uOpacity: { value: 0.22 },
+        },
+        vertexShader: LAYER_VERTEX,
+        fragmentShader: PILLAR_TEX_GLOW_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+      }),
+    );
+    this.animatedMaterials.push(frontGlowMat);
+    this.texturedMaterials.push(frontGlowMat);
+    this.opacityTargets.push({ uniform: frontGlowMat.uniforms.uOpacity, base: 0.22 });
+
+    const frontGlowPlane = new THREE.Mesh(unitPlane, frontGlowMat);
+    frontGlowPlane.position.set(span * 0.002, -span * 0.001, span * 0.026);
+    frontGlowPlane.rotation.y = 0.022;
+    frontGlowPlane.scale.setScalar(span * 0.996);
+    frontGlowPlane.renderOrder = 16;
+    volumeRoot.add(frontGlowPlane);
+
+    // ------------------------------------------------------------------------
+    // C. ESTRELAS 3D REAIS NA FRENTE E AO REDOR DOS PILARES (paralaxe espacial real)
+    // ------------------------------------------------------------------------
+    const frontStars = this._createMicroStarLayer(
+      rng,
+      300,
+      { x: span * 1.38, y: span * 1.28 },
+      [span * 0.08, span * 0.34],
+      20,
+      true,
+    );
+    volumeRoot.add(frontStars);
+
+    // ------------------------------------------------------------------------
+    // D. 5 ESTRELAS BRILHANTES COM RAIOS DE DIFRAÇÃO JWST ULTRAFINOS
+    // ------------------------------------------------------------------------
+    const diffractionStars = [
+      { x: -0.26, y: 0.26, z: 0.10, size: 0.064, color: '#9ed4ff', phase: 0.2 },
+      { x: 0.04, y: 0.30, z: -0.09, size: 0.068, color: '#cfe8ff', phase: 1.8 },
+      { x: -0.32, y: -0.24, z: 0.14, size: 0.050, color: '#ffe5c2', phase: 3.1 },
+      { x: 0.28, y: -0.14, z: 0.08, size: 0.058, color: '#a8d6ff', phase: 4.4 },
+      { x: 0.34, y: 0.26, z: -0.12, size: 0.054, color: '#ffd9a8', phase: 5.5 },
+    ];
+
+    diffractionStars.forEach((ds, idx) => {
+      const diffMat = this._trackMat(
+        new THREE.ShaderMaterial({
+          uniforms: {
+            uTime: { value: 0 },
+            uPhase: { value: ds.phase },
+            uStarColor: { value: new THREE.Color(ds.color) },
+          },
+          vertexShader: LAYER_VERTEX,
+          fragmentShader: FINE_DIFFRACTION_STAR_FRAGMENT,
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          fog: false,
+        }),
+      );
+      this.animatedMaterials.push(diffMat);
+
+      const starMesh = new THREE.Mesh(unitPlane, diffMat);
+      starMesh.position.set(ds.x * span, ds.y * span, ds.z * span);
+      starMesh.scale.setScalar(span * ds.size);
+      starMesh.renderOrder = 25 + idx;
+      volumeRoot.add(starMesh);
+      this.billboards.push(starMesh);
+    });
+  }
 
   update(elapsed, cameraPosition = null) {
-    this.volumeMat.uniforms.uTime.value = elapsed;
-    if (cameraPosition && this.volumeMesh) {
-      this.volumeMesh.updateWorldMatrix(true, false);
-      this._camLocal.copy(cameraPosition);
-      this.volumeMesh.worldToLocal(this._camLocal);
-      this.volumeMat.uniforms.uCameraLocal.value.copy(this._camLocal);
+    for (const mat of this.animatedMaterials) {
+      if (mat.uniforms.uTime) {
+        mat.uniforms.uTime.value = elapsed;
+      }
+    }
+    for (const sm of this.starMaterials) {
+      sm.uniforms.uTime.value = elapsed;
+    }
+    if (cameraPosition) {
+      for (const bb of this.billboards) {
+        bb.lookAt(cameraPosition);
+      }
     }
   }
 
   dispose() {
+    if (typeof window !== 'undefined' && window.removeEventListener) {
+      window.removeEventListener('resize', this._onResize);
+    }
     for (const g of this.ownedGeometries) g.dispose();
     this.ownedGeometries.length = 0;
     for (const m of this.ownedMaterials) m.dispose();
     this.ownedMaterials.length = 0;
-    if (this.scene) this.scene.remove(this.object3D);
+    for (const t of this.ownedTextures) t.dispose();
+    this.ownedTextures.length = 0;
+    if (this.scene) {
+      this.scene.remove(this.object3D);
+    }
   }
 }

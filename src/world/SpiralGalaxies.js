@@ -259,8 +259,10 @@ export class SpiralGalaxies {
     const bitangent = clusterDir.clone().cross(tangent).normalize();
     const specs = [];
 
+    const GOLDEN_ANGLE = 2.39996323;
+    const baseAngle = rng() * Math.PI * 2;
     GALAXY_CLUSTER.members.forEach((member, i) => {
-      const ang = rng() * Math.PI * 2;
+      const ang = baseAngle + i * GOLDEN_ANGLE + (rng() - 0.5) * 0.24;
       const rad = member.radial * GALAXY_CLUSTER.spread;
       const offset = tangent.clone().multiplyScalar(Math.cos(ang) * rad)
         .add(bitangent.clone().multiplyScalar(Math.sin(ang) * rad));

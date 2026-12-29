@@ -59,7 +59,6 @@
       <span>PILARES DA CRIAÇÃO · PREVIEW ISOLADO</span>
       <button id="btn-medium">visão geral (média dist.)</button>
       <button id="btn-close">close-up (poeira + rim + rubi)</button>
-      <button id="btn-side">outro ângulo</button>
       <button id="btn-orbit">órbita 3D</button>
     </div>
 
@@ -92,7 +91,7 @@
         powerPreference: 'high-performance',
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.08;
@@ -105,9 +104,9 @@
       composer.addPass(new RenderPass(scene, camera));
       const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.floor((window.innerWidth * pr) / 2), Math.floor((window.innerHeight * pr) / 2)),
-        0.16,
-        0.4,
-        1.05,
+        0.58,
+        0.48,
+        0.86,
       );
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
@@ -154,7 +153,7 @@
 
       const pillars = new PillarsOfCreation(scene, {
         position: new THREE.Vector3(0, 0, 0),
-        scale: 350,
+        scale: 420,
         seed: 1616,
       });
 
@@ -163,22 +162,19 @@
 
       function applyCameraPreset(preset, elapsed = 0) {
         if (preset === 'close') {
-          camera.position.set(40, 70, 210);
-          lookTarget.set(30, 55, 0);
-          camera.lookAt(lookTarget);
-        } else if (preset === 'close-angled' || preset === 'side') {
-          camera.position.set(290, 24, 170);
-          lookTarget.set(-10, -4, 0);
+          // Close-up na crista escarpada central da falésia cósmica, filamentos de poeira e bruma azul atrás
+          camera.position.set(-14, 18, 165);
+          lookTarget.set(-8, 16, 0);
           camera.lookAt(lookTarget);
         } else if (preset === 'orbit') {
-          const ang = elapsed * 0.25;
-          camera.position.set(Math.sin(ang) * 340, 24 + Math.sin(ang * 0.5) * 28, Math.cos(ang) * 340);
-          lookTarget.set(0, 0, 0);
+          const ang = elapsed * 0.28;
+          camera.position.set(Math.sin(ang) * 330, 14 + Math.sin(ang * 0.5) * 24, Math.cos(ang) * 330);
+          lookTarget.set(0, 4, 0);
           camera.lookAt(lookTarget);
         } else {
-          // Enquadramento próximo da foto: massa inclinada da esquerda baixa para o alto à direita
-          camera.position.set(-34, -40, 520);
-          lookTarget.set(-8, -12, 0);
+          // Média distância mostrando a falésia cósmica diagonal inteira dissolvendo no espaço profundo
+          camera.position.set(-10, 6, 355);
+          lookTarget.set(0, 2, 0);
           camera.lookAt(lookTarget);
         }
       }
@@ -191,10 +187,6 @@
       });
       document.getElementById('btn-close').addEventListener('click', () => {
         mode = 'close';
-        applyCameraPreset(mode);
-      });
-      document.getElementById('btn-side').addEventListener('click', () => {
-        mode = 'side';
         applyCameraPreset(mode);
       });
       document.getElementById('btn-orbit').addEventListener('click', () => {
@@ -210,29 +202,33 @@
         composer.setSize(w, h);
       });
 
+      let textureReady = false;
+      pillars.ready.then(() => {
+        textureReady = true;
+      });
+
       window.__pillarsPreview = {
         scene,
         camera,
         pillars,
+        isReady() {
+          return textureReady;
+        },
         setShot(shot) {
           mode = shot;
           applyCameraPreset(mode, clock.elapsedTime);
-          pillars.update(clock.elapsedTime, camera.position);
-          composer.render();
+          pillars.update(1.4, camera.position);
+          composer.render(0.016);
         },
       };
 
       const isStatic = params.get('static') === '1';
       const clock = new THREE.Clock();
       if (isStatic) {
-        let frames = 0;
-        function tickStatic() {
-          pillars.update(1.4 + frames * 0.05, camera.position);
+        pillars.ready.then(() => {
+          pillars.update(1.4, camera.position);
           composer.render(0.016);
-          frames++;
-          if (frames < 4) requestAnimationFrame(tickStatic);
-        }
-        requestAnimationFrame(tickStatic);
+        });
       } else {
         function animate() {
           requestAnimationFrame(animate);

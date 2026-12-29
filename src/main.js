@@ -66,17 +66,19 @@ const deepSky = new DeepSky(scene);
 const auroras = new Auroras(scene);
 const passingComets = new PassingComets(scene);
 const planets = new PlanetaryBodies(scene);
-let pillars = null;
+const pillars = new PillarsOfCreation(scene, {
+  position: new THREE.Vector3(480, -45, -360),
+  scale: 270,
+  intensity: 0.84,
+});
 
 function syncSkyVeil(veil) {
   const sky = getSkyProfile(veil);
   cosmicBackdrop.setVeil(veil);
   spiralGalaxies.setVeil(veil);
   passingComets.setVeil(veil);
-  if (sky.pillars && !pillars) {
-    pillars = new PillarsOfCreation(scene);
-  }
-  if (pillars) pillars.object3D.visible = Boolean(sky.pillars);
+  pillars.object3D.visible = true;
+  pillars.setIntensity(sky.pillars ? 0.96 : 0.84);
 }
 
 bus.on('veil-changed', (veil) => syncSkyVeil(veil));
@@ -419,6 +421,20 @@ window.__deriva = {
     const dy = jupiter.position.y - player.position.y;
     const dz = jupiter.position.z - player.position.z;
     return this.lookAtDirection(dx, dy, dz);
+  },
+  lookAtPillars() {
+    const dx = pillars.position.x - player.position.x;
+    const dy = pillars.position.y - player.position.y;
+    const dz = pillars.position.z - player.position.z;
+    return this.lookAtDirection(dx, dy, dz);
+  },
+  goNearPillars(distance = 220) {
+    const approachDir = pillars.position.clone().negate().normalize();
+    player.position.copy(pillars.position).addScaledVector(approachDir, distance);
+    player.prevPosition.copy(player.position);
+    player.velocity.set(0, 0, 0);
+    this.lookAtPillars();
+    return `perto dos Pilares da Criação (${distance})`;
   },
   goNearJupiter(distance = 118) {
     const jupiter = planets.getJupiter();

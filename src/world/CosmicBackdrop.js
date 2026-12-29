@@ -51,6 +51,20 @@ function randomOnSphere(rng, radius) {
   return v.normalize().multiplyScalar(radius);
 }
 
+// Espiral de Fibonacci com desvio orgânico para cobrir os 360° sem acúmulos nem zonas vazias.
+function fibonacciOnSphere(index, count, rng, radius, jitter = 0.24, phase = 0) {
+  const golden = 2.39996323;
+  const y = 1 - ((index + 0.5) / Math.max(1, count)) * 2;
+  const ring = Math.sqrt(Math.max(0, 1 - y * y));
+  const theta = phase + index * golden;
+  const dir = new THREE.Vector3(Math.cos(theta) * ring, y, Math.sin(theta) * ring);
+  dir.x += (rng() - 0.5) * jitter;
+  dir.y += (rng() - 0.5) * jitter;
+  dir.z += (rng() - 0.5) * jitter;
+  if (dir.lengthSq() < 1e-4) return randomOnSphere(rng, radius);
+  return dir.normalize().multiplyScalar(radius);
+}
+
 export class CosmicBackdrop {
   constructor(scene, seed = 77) {
     this.scene = scene;
@@ -176,7 +190,14 @@ export class CosmicBackdrop {
 
     for (let i = 0; i < count; i++) {
       const type = this._pickDistantType();
-      const p = randomOnSphere(this.rng, SKY_RADIUS * (0.9 + this.rng() * 0.07));
+      const p = fibonacciOnSphere(
+        i,
+        count,
+        this.rng,
+        SKY_RADIUS * (0.9 + this.rng() * 0.07),
+        0.24,
+        0.4,
+      );
       dummy.position.copy(p);
       towardOrigin.copy(p).negate().normalize();
       dummy.quaternion.setFromUnitVectors(faceZ, towardOrigin);
@@ -271,7 +292,7 @@ export class CosmicBackdrop {
     const colors = new Float32Array(count * 3);
     let cursor = 0;
     for (let c = 0; c < clusters; c++) {
-      const center = randomOnSphere(this.rng, SKY_RADIUS * 0.8);
+      const center = fibonacciOnSphere(c, clusters, this.rng, SKY_RADIUS * 0.8, 0.28, 1.3);
       for (let i = 0; i < per; i++) {
         const jitter = new THREE.Vector3(this.rng() - 0.5, this.rng() - 0.5, this.rng() - 0.5)
           .multiplyScalar(18 + this.rng() * 16);
@@ -316,7 +337,9 @@ export class CosmicBackdrop {
         );
       };
       const sprite = new THREE.Sprite(mat);
-      sprite.position.copy(randomOnSphere(this.rng, SKY_RADIUS * 0.74));
+      sprite.position.copy(
+        fibonacciOnSphere(i, this.budget.backgroundNebulae, this.rng, SKY_RADIUS * 0.74, 0.25, 2.1),
+      );
       const scale = 160 + this.rng() * 180;
       sprite.scale.set(scale, scale * (0.55 + this.rng() * 0.4), 1);
       sprites.push(sprite);

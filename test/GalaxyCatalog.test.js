@@ -69,4 +69,27 @@ describe('catálogo de galáxias do fundo profundo', () => {
     assert.ok(distantGalaxyCount(1) <= 90);
     assert.ok(DISTANT_FIELD.sizeMax <= 24);
   });
+
+  it('distribui galáxias grandes e aglomerado em 360° pelos 8 octantes sem amontoar', () => {
+    const dirs = [...LARGE_GALAXIES.map((g) => g.dir), GALAXY_CLUSTER.dir].map(([x, y, z]) => {
+      const len = Math.hypot(x, y, z);
+      return [x / len, y / len, z / len];
+    });
+    const octants = new Set(dirs.map(([x, y, z]) => `${x >= 0 ? '+' : '-'}${y >= 0 ? '+' : '-'}${z >= 0 ? '+' : '-'}`));
+    assert.equal(octants.size, 8, 'os 7 marcos grandes + aglomerado devem ocupar os 8 octantes');
+
+    let minAngleDeg = 180;
+    for (let i = 0; i < dirs.length; i++) {
+      for (let j = i + 1; j < dirs.length; j++) {
+        const dot = Math.max(-1, Math.min(1, dirs[i][0] * dirs[j][0] + dirs[i][1] * dirs[j][1] + dirs[i][2] * dirs[j][2]));
+        const deg = (Math.acos(dot) * 180) / Math.PI;
+        if (deg < minAngleDeg) minAngleDeg = deg;
+      }
+    }
+    assert.ok(minAngleDeg >= 45, `separação angular mínima (${minAngleDeg.toFixed(1)}°) deve ser >= 45°`);
+
+    const memberArea = GALAXY_CLUSTER.members.reduce((acc, m) => acc + m.radius * m.radius, 0);
+    const clusterArea = GALAXY_CLUSTER.spread * GALAXY_CLUSTER.spread;
+    assert.ok(memberArea / clusterArea < 0.45, 'aglomerado deve ter respiro visual sem sobrepor membros');
+  });
 });
