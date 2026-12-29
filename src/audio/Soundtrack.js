@@ -63,9 +63,11 @@ export class Soundtrack {
 
       const channel = this.buffer.getChannelData(0);
       this.loop = findLoopRegion(channel, this.buffer.sampleRate);
-      this._beginPlayback();
+      // `playing` precisa estar verdadeiro antes de `_beginPlayback`, senão
+      // `_watchLoop` sai na primeira chamada e a faixa para após o 1º repeat.
       this.started = true;
       this.playing = true;
+      this._beginPlayback();
       return true;
     } catch {
       this._teardownPlayback();
