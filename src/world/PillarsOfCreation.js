@@ -1,477 +1,311 @@
 import * as THREE from 'three';
-import { createFbmNoiseTexture } from '../utils/ProceduralTextures.js';
-import { mulberry32 } from '../core/Rng.js';
-import { RENDER } from '../constants.js';
-import { assetLoader } from '../assets/AssetLoader.js';
 
-// Pilares da Criação procedurais, inspirados na foto JWST NIRCam:
-// três colunas diagonais de poeira translúcida (âmbar/cobre/terracota),
-// véu azul-teal atrás e na base, rim ionizado frio e nós carmesim nas pontas.
-
-const PILLAR_VERTEX = /* glsl */ `
-  varying vec2 vUv;
-  varying vec3 vWorldPos;
-  varying vec3 vNormalWorld;
-  void main() {
-    vUv = uv;
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldPos = wp.xyz;
-    vNormalWorld = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * viewMatrix * wp;
-  }
-`;
-
-const GLSL_ASTRO_NOISE = /* glsl */ `
-  vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
-  vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
-  vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
-
-  float snoise(vec2 v) {
-    const vec4 C = vec4(
-      0.211324865405187,
-      0.366025403784439,
-     -0.577350269189626,
-      0.024390243902439
-    );
-    vec2 i = floor(v + dot(v, C.yy));
-    vec2 x0 = v - i + dot(i, C.xx);
-    vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-    vec4 x12 = x0.xyxy + C.xxzz;
-    x12.xy -= i1;
-    i = mod289(i);
-    vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
-    vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
-    m = m * m;
-    m = m * m;
-    vec3 x = 2.0 * fract(p * C.www) - 1.0;
-    vec3 h = abs(x) - 0.5;
-    vec3 ox = floor(x + 0.5);
-    vec3 a0 = x - ox;
-    m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
-    vec3 g;
-    g.x = a0.x * x0.x + h.x * x0.y;
-    g.yz = a0.yz * x12.xz + h.yz * x12.yw;
-    return 130.0 * dot(m, g);
-  }
-
-  float fbm5(vec2 p) {
-    float v = 0.0;
-    float a = 0.5;
-    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-    for (int i = 0; i < 5; i++) {
-      v += a * (0.5 + 0.5 * snoise(p));
-      p = rot * p * 2.03 + vec2(13.7, 8.4);
-      a *= 0.52;
-    }
-    return v;
-  }
-
-  float billow(vec2 p) {
-    float v = 0.0;
-    float a = 0.55;
-    mat2 rot = mat2(0.86, 0.51, -0.51, 0.86);
-    for (int i = 0; i < 4; i++) {
-      v += a * abs(snoise(p));
-      p = rot * p * 2.07 + vec2(5.1, 9.8);
-      a *= 0.5;
-    }
-    return v;
-  }
-`;
-
-const GLSL_JWST_STRUCTURE = /* glsl */ `
-  float smax(float a, float b, float k) {
-    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-    return mix(a, b, h) + k * h * (1.0 - h);
-  }
-
-  float softColumn(
-    vec2 p,
-    vec2 basePos,
-    vec2 tipPos,
-    float wBase,
-    float wTip,
-    float curve,
-    float seed
-  ) {
-    vec2 axis = tipPos - basePos;
-    float len2 = max(0.0001, dot(axis, axis));
-    float t = clamp(dot(p - basePos, axis) / len2, 0.0, 1.0);
-    vec2 dir = normalize(axis);
-    vec2 perp = vec2(-dir.y, dir.x);
-
-    float bend = sin(t * 3.14159265) * curve
-               + sin(t * 5.4 + seed) * 0.018
-               + sin(t * 9.2 - seed * 1.7) * 0.008;
-    vec2 spine = mix(basePos, tipPos, t) + perp * bend;
-    vec2 delta = p - spine;
-    float along = abs(dot(delta, dir));
-    float across = dot(delta, perp);
-
-    float swell = 1.0 + 0.16 * sin(t * 7.4 + seed) + 0.08 * sin(t * 13.0 - seed);
-    float width = mix(wBase, wTip, pow(t, 0.72)) * swell;
-    float head = 1.0 + 0.22 * exp(-pow((t - 0.92) / 0.08, 2.0));
-    width *= head;
-
-    float dist = length(vec2(along * 0.18, across));
-    float body = width - dist;
-    float cap = width * 0.92 - length(p - tipPos);
-    float root = width * 1.05 - length(p - basePos);
-    return max(body, max(cap * 0.72, root * 0.55));
-  }
-
-  float evalMacroPillars(vec2 p, float zScale, vec2 zOff, float seed) {
-    vec2 q = p + zOff;
-
-    float baseCloud = 0.15 - length((q - vec2(-0.30, -0.68)) * vec2(0.92, 1.35));
-    baseCloud = max(baseCloud, 0.10 - length((q - vec2(0.02, -0.74)) * vec2(1.2, 1.5)));
-    baseCloud -= smoothstep(-0.28, 0.18, q.y) * 0.22;
-
-    float col1 = softColumn(
-      q,
-      vec2(-0.42, -0.46),
-      vec2(-0.14, 0.78),
-      0.146 * zScale,
-      0.066 * zScale,
-      -0.048,
-      1.4 + seed
-    );
-    float col1Shoulder = softColumn(
-      q,
-      vec2(-0.54, -0.40),
-      vec2(-0.36, 0.06),
-      0.078 * zScale,
-      0.036 * zScale,
-      0.022,
-      2.6
-    );
-
-    float col2 = softColumn(
-      q,
-      vec2(-0.02, -0.50),
-      vec2(0.30, 0.42),
-      0.098 * zScale,
-      0.044 * zScale,
-      0.036,
-      4.8 + seed * 0.4
-    );
-
-    float col3 = softColumn(
-      q,
-      vec2(0.18, -0.60),
-      vec2(0.54, -0.04),
-      0.082 * zScale,
-      0.038 * zScale,
-      -0.022,
-      7.1 + seed * 0.3
-    );
-
-    float columns = smax(smax(col1, col1Shoulder, 0.038), smax(col2, col3, 0.028), 0.032);
-    return smax(columns, baseCloud, 0.07);
-  }
-`;
-
-const DEEP_HAZE_FRAGMENT = /* glsl */ `
-  uniform float uTime;
-  uniform float uSeed;
-  uniform float uOpacity;
-  uniform vec3 uDeepNavy;
-  uniform vec3 uSteelBlue;
-  uniform vec3 uSoftTeal;
-  varying vec2 vUv;
-  varying vec3 vWorldPos;
-  varying vec3 vNormalWorld;
-
-  ${GLSL_ASTRO_NOISE}
-
-  void main() {
-    vec2 p = (vUv - 0.5) * 2.0;
-    float r = length(p * vec2(0.86, 0.90));
-    float vignette = pow(smoothstep(1.05, 0.16, r), 1.35);
-    if (vignette <= 0.002) discard;
-
-    vec2 drift = vec2(uTime * 0.0010, -uTime * 0.0014);
-    float n1 = fbm5(p * 1.7 + uSeed + drift);
-    float n2 = fbm5(p * 3.1 - drift * 1.2 + uSeed * 1.8);
-    float cloud = smoothstep(0.18, 0.82, n1 * 0.64 + n2 * 0.36);
-
-    float lowerVeil = smoothstep(0.55, -0.72, p.y);
-    float behindColumns = smoothstep(-0.85, 0.35, p.y + p.x * 0.18);
-    vec3 col = mix(uDeepNavy, uSteelBlue, cloud * 0.8);
-    col = mix(col, uSoftTeal, clamp(lowerVeil * 0.55 + behindColumns * cloud * 0.45, 0.0, 0.78));
-
-    float camDist = length(cameraPosition - vWorldPos);
-    float nearFade = smoothstep(8.0, 38.0, camDist);
-    vec3 V = normalize(cameraPosition - vWorldPos);
-    float grazingFade = smoothstep(0.05, 0.26, abs(dot(normalize(vNormalWorld), V)));
-
-    float alpha = clamp(cloud * vignette * uOpacity * nearFade * grazingFade, 0.0, 0.58);
-    if (alpha < 0.003) discard;
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-const DUST_PILLARS_FRAGMENT = /* glsl */ `
-  uniform sampler2D uNoise;
-  uniform float uTime;
-  uniform float uSliceDepth;
-  uniform float uSliceSeed;
-  uniform float uOpacity;
-  uniform vec3 uCoreAmber;
-  uniform vec3 uCopperColor;
-  uniform vec3 uTerracotta;
-  uniform vec3 uGoldColor;
-  uniform vec3 uIonCyanColor;
-  uniform vec3 uTealVeil;
-  uniform vec3 uCrimsonEmbed;
-  varying vec2 vUv;
-  varying vec3 vWorldPos;
-  varying vec3 vNormalWorld;
-
-  ${GLSL_ASTRO_NOISE}
-  ${GLSL_JWST_STRUCTURE}
-
-  float evalSoftDensity(
-    vec2 p,
-    float zScale,
-    vec2 zOff,
-    vec2 drift,
-    vec2 seedOff,
-    out float outBillow,
-    out float outFlow
-  ) {
-    vec2 warp = vec2(
-      fbm5(p * 2.15 + seedOff + drift) - 0.5,
-      fbm5(p * 2.15 + seedOff + vec2(3.8, 1.6) - drift) - 0.5
-    );
-    float clouds = billow(p * 3.4 + warp * 1.15 + seedOff);
-    float flow = fbm5(p * 4.6 + warp * 0.9 + seedOff * 1.3);
-    outBillow = clouds;
-    outFlow = flow;
-
-    vec2 pw = p + warp * (0.10 + 0.024 * abs(uSliceDepth)) + vec2(clouds - 0.42, flow - 0.5) * 0.034;
-    float macro = evalMacroPillars(pw, zScale, zOff, uSliceSeed);
-    float edge = 1.0 - smoothstep(-0.02, 0.10, macro);
-    float interior = smoothstep(0.02, 0.09, macro);
-    float sculpt = (clouds - 0.40) * 0.074 * (0.38 + 0.62 * edge)
-                 + (flow - 0.48) * 0.038
-                 - interior * (0.016 + 0.030 * (1.0 - clouds));
-    return macro + sculpt;
-  }
-
-  void main() {
-    vec2 p = (vUv - 0.5) * 2.0;
-    float edgeDist = length((p - vec2(-0.06, -0.04)) * vec2(0.82, 0.84));
-    float frameMask = pow(smoothstep(1.08, 0.50, edgeDist), 1.18);
-    if (frameMask <= 0.001) discard;
-
-    vec2 drift = vec2(uTime * 0.0012, -uTime * 0.0017);
-    vec2 seedOff = vec2(uSliceSeed * 3.7, uSliceDepth * 1.8);
-    float zScale = 1.0 - 0.22 * uSliceDepth * uSliceDepth;
-    vec2 zOff = vec2(uSliceDepth * 0.018, -uSliceDepth * 0.012);
-
-    float clouds, flow;
-    float dField = evalSoftDensity(p, zScale, zOff, drift, seedOff, clouds, flow);
-
-    float body = smoothstep(-0.018, 0.042, dField);
-    float skirt = smoothstep(-0.08, 0.008, dField) * (1.0 - body) * (0.38 + 0.62 * clouds);
-    float alphaShape = clamp(body + skirt * 0.55, 0.0, 1.0) * frameMask;
-    if (alphaShape < 0.004) discard;
-
-    float microTex = texture2D(uNoise, vUv * 4.4 + seedOff * 0.11).r;
-    float dense = smoothstep(0.008, 0.07, dField);
-    float translucency = 1.0 - dense * 0.7;
-
-    vec2 lightDir = normalize(vec2(0.42, 0.90));
-    float eps = 0.016;
-    float c2, f2;
-    float dLit = evalSoftDensity(p + lightDir * eps, zScale, zOff, drift, seedOff, c2, f2);
-    float slopeLight = clamp((dField - dLit) / (eps * 1.35), 0.0, 1.4);
-    float rimZone = 1.0 - smoothstep(-0.01, 0.085, dField);
-
-    vec3 col = mix(uTerracotta, uCoreAmber, 0.22 + 0.38 * flow);
-    col = mix(col, uCopperColor, clamp(dense * 0.68 + clouds * 0.16, 0.0, 0.82));
-    col = mix(col * (0.58 + 0.52 * clouds), uGoldColor, clamp(translucency * 0.22 + slopeLight * rimZone * 0.48, 0.0, 0.52));
-    col *= 0.70 + 0.38 * clouds;
-    col *= 1.0 - dense * 0.22;
-
-    float rim = exp(-pow((dField + 0.002) / 0.022, 2.0)) * (0.22 + 0.78 * slopeLight);
-    float upper = smoothstep(-0.28, 0.58, p.y + p.x * 0.12);
-    col += uIonCyanColor * clamp(rim * (0.24 + 0.76 * upper), 0.0, 0.70);
-    col = mix(col, uTealVeil, clamp(skirt * 0.42 + (1.0 - dense) * rimZone * 0.18, 0.0, 0.40));
-
-    float baseDissolve = smoothstep(-0.98, -0.36, p.y + 0.06 * p.x);
-    col = mix(uTealVeil * 0.48, col, 0.14 + 0.86 * baseDissolve);
-
-    float ruby1 = exp(-length(p - vec2(0.30, 0.41)) * 28.0);
-    float ruby2 = exp(-length(p - vec2(0.53, -0.04)) * 30.0);
-    float ruby3 = exp(-length(p - vec2(-0.13, 0.77)) * 32.0);
-    float rubyEdge2 = exp(-length(p - vec2(0.22, 0.28)) * 36.0);
-    float rubyEdge3 = exp(-length(p - vec2(0.42, 0.02)) * 38.0);
-    col += uCrimsonEmbed * (
-      ruby1 * 1.55 + ruby2 * 1.45 + ruby3 * 1.05 + rubyEdge2 * 0.85 + rubyEdge3 * 0.75
-    ) * (0.62 + 0.38 * clouds);
-
-    col *= mix(0.90, 1.08, 0.5 - 0.28 * uSliceDepth);
-    col *= 0.90 + 0.14 * microTex;
-
-    float camDist = length(cameraPosition - vWorldPos);
-    float nearFade = smoothstep(5.0, 26.0, camDist);
-    vec3 V = normalize(cameraPosition - vWorldPos);
-    float grazingFade = smoothstep(0.05, 0.28, abs(dot(normalize(vNormalWorld), V)));
-
-    float optical = mix(0.22, 0.86, dense);
-    float finalAlpha = clamp(
-      alphaShape * optical * uOpacity * nearFade * grazingFade * mix(0.22, 1.0, baseDissolve),
-      0.0,
-      0.86
-    );
-    if (finalAlpha < 0.004) discard;
-    gl_FragColor = vec4(col, finalAlpha);
-  }
-`;
-
-const PHOTOEVAP_WISPS_FRAGMENT = /* glsl */ `
-  uniform float uTime;
-  uniform float uSliceSeed;
-  uniform float uOpacity;
-  uniform vec3 uCyanMist;
-  uniform vec3 uDeepBlueMist;
-  varying vec2 vUv;
-  varying vec3 vWorldPos;
-  varying vec3 vNormalWorld;
-
-  ${GLSL_ASTRO_NOISE}
-  ${GLSL_JWST_STRUCTURE}
-
-  void main() {
-    vec2 p = (vUv - 0.5) * 2.0;
-    float edgeDist = length((p - vec2(-0.04, 0.04)) * vec2(0.9, 0.9));
-    float frameMask = pow(smoothstep(1.02, 0.48, edgeDist), 1.3);
-    if (frameMask <= 0.001) discard;
-
-    vec2 drift = vec2(uTime * 0.0016, -uTime * 0.0024);
-    vec2 seedOff = vec2(uSliceSeed * 2.8, uSliceSeed * 1.5);
-    vec2 warp = vec2(fbm5(p * 2.8 + seedOff) - 0.5, fbm5(p * 2.8 + seedOff + 3.2) - 0.5);
-    vec2 pw = p + warp * 0.09;
-    float macro = evalMacroPillars(pw, 1.0, vec2(0.0), uSliceSeed);
-
-    vec2 lightDir = normalize(vec2(0.40, 0.91));
-    float eps = 0.024;
-    float macroSun = evalMacroPillars(pw + lightDir * eps, 1.0, vec2(0.0), uSliceSeed);
-    float sunSide = smoothstep(0.0, 1.0, (macro - macroSun) / eps);
-
-    float stream = billow(vec2(p.x * 5.4 - p.y * 2.6, p.y * 4.2) + warp - drift + seedOff);
-    float outside = 1.0 - smoothstep(-0.02, 0.03, macro);
-    float shell = exp(-pow((macro + 0.016) / 0.038, 2.0)) * outside;
-    float upper = smoothstep(-0.22, 0.52, p.y + p.x * 0.1);
-    float wisp = shell * sunSide * upper * smoothstep(0.28, 0.78, stream);
-
-    vec3 col = mix(uDeepBlueMist, uCyanMist, clamp(stream, 0.0, 1.0)) * 0.62;
-
-    float camDist = length(cameraPosition - vWorldPos);
-    float nearFade = smoothstep(5.0, 26.0, camDist);
-    vec3 V = normalize(cameraPosition - vWorldPos);
-    float grazingFade = smoothstep(0.05, 0.28, abs(dot(normalize(vNormalWorld), V)));
-
-    float alpha = clamp(wisp * frameMask * uOpacity * nearFade * grazingFade, 0.0, 0.26);
-    if (alpha < 0.003) discard;
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-const RUBY_PROTOSTAR_FRAGMENT = /* glsl */ `
-  uniform float uTime;
-  uniform float uPhase;
-  uniform vec3 uPinColor;
-  uniform vec3 uCrimsonColor;
-  varying vec2 vUv;
-  void main() {
-    vec2 p = (vUv - 0.5) * 2.0;
-    float r = length(p);
-    if (r > 1.0) discard;
-
-    float breath = 0.95 + 0.05 * sin(uTime * 0.7 + uPhase);
-    float pin = exp(-r * 28.0);
-    float rubyCore = exp(-r * 11.0);
-    float glow = pow(max(0.0, 1.0 - r), 3.6) * 0.38;
-
-    vec3 col = uPinColor * pin * 1.1 + uCrimsonColor * (rubyCore * 1.35 + glow);
-    col *= breath;
-    float alpha = clamp((pin + rubyCore * 0.85 + glow) * breath, 0.0, 1.0);
-    if (alpha < 0.004) discard;
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-const FINE_DIFFRACTION_STAR_FRAGMENT = /* glsl */ `
-  uniform float uTime;
-  uniform float uPhase;
-  uniform vec3 uStarColor;
-  varying vec2 vUv;
-
-  float razorSpike(vec2 p, vec2 dir, float tightness, float decay) {
-    float along = abs(dot(p, dir));
-    float perp = abs(dot(p, vec2(-dir.y, dir.x)));
-    return exp(-perp * tightness) * exp(-pow(along * decay, 0.88));
-  }
-
-  void main() {
-    vec2 p = (vUv - 0.5) * 2.0;
-    float r = length(p);
-    if (r > 1.0) discard;
-
-    float twinkle = 0.95 + 0.05 * sin(uTime * 1.05 + uPhase);
-    float pinpoint = exp(-r * 42.0);
-    float tightAiry = exp(-r * 14.0) * 0.28;
-
-    float spikes = razorSpike(p, vec2(0.0, 1.0), 165.0, 3.2) * 0.82
-                 + razorSpike(p, vec2(0.8660254, 0.5), 165.0, 3.1) * 0.80
-                 + razorSpike(p, vec2(0.8660254, -0.5), 165.0, 3.1) * 0.80
-                 + razorSpike(p, vec2(1.0, 0.0), 210.0, 4.6) * 0.34;
-
-    float edgeFade = smoothstep(1.0, 0.74, r);
-    vec3 whiteHot = vec3(1.0, 0.99, 0.98);
-    vec3 col = whiteHot * (pinpoint * 1.55 + spikes * 0.45) + uStarColor * (tightAiry + spikes * 0.72);
-    col *= twinkle * edgeFade;
-
-    float alpha = clamp((pinpoint + tightAiry + spikes * 0.85) * edgeFade, 0.0, 1.0);
-    if (alpha < 0.003) discard;
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-const MICRO_STAR_VERTEX = /* glsl */ `
-  attribute float aSize;
-  attribute vec3 aColor;
-  attribute float aPhase;
-  uniform float uTime;
-  uniform float uPixelRatio;
-  varying vec3 vColor;
-  varying float vTwinkle;
-  void main() {
-    vColor = aColor;
-    vTwinkle = 0.84 + 0.16 * sin(uTime * 1.1 + aPhase);
-    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = clamp(aSize * uPixelRatio * (340.0 / max(1.0, -mvPos.z)), 1.6, 8.0);
-    gl_Position = projectionMatrix * mvPos;
-  }
-`;
-
-const MICRO_STAR_FRAGMENT = /* glsl */ `
-  varying vec3 vColor;
-  varying float vTwinkle;
-  void main() {
-    vec2 c = (gl_PointCoord - 0.5) * 2.0;
-    float r = length(c);
-    if (r > 1.0) discard;
-    float core = exp(-r * r * 5.2);
-    float pinpoint = exp(-r * r * 18.0) * 0.65;
-    gl_FragColor = vec4(vColor * (1.0 + pinpoint) * vTwinkle, core * 0.96);
-  }
-`;
+// Pilares da Criação procedurais. Silhueta, luz e cor seguem a foto JWST NIRCam:
+// massa azul-aço inclinada, interiores escuros, bordas erodidas e fundo ferrugem irregular.
 
 export const DEFAULT_PILLARS_POSITION = new THREE.Vector3(140, 28, -420);
+
+const VOLUME_VERTEX = /* glsl */ `
+  varying vec3 vLocalPos;
+  void main() {
+    vLocalPos = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const VOLUME_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  uniform float uSeed;
+  uniform vec3 uCameraLocal;
+  uniform vec3 uLightDir;
+  varying vec3 vLocalPos;
+
+  float hash13(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  float noise3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float n000 = hash13(i);
+    float n100 = hash13(i + vec3(1.0, 0.0, 0.0));
+    float n010 = hash13(i + vec3(0.0, 1.0, 0.0));
+    float n110 = hash13(i + vec3(1.0, 1.0, 0.0));
+    float n001 = hash13(i + vec3(0.0, 0.0, 1.0));
+    float n101 = hash13(i + vec3(1.0, 0.0, 1.0));
+    float n011 = hash13(i + vec3(0.0, 1.0, 1.0));
+    float n111 = hash13(i + vec3(1.0, 1.0, 1.0));
+    float nx00 = mix(n000, n100, f.x);
+    float nx10 = mix(n010, n110, f.x);
+    float nx01 = mix(n001, n101, f.x);
+    float nx11 = mix(n011, n111, f.x);
+    return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+  }
+
+  float fbm3(vec3 p) {
+    float v = 0.57 * noise3(p);
+    v += 0.28 * noise3(p * 2.07 + vec3(1.7, 9.2, 3.4));
+    v += 0.15 * noise3(p * 4.13 + vec3(3.1, 1.4, 7.8));
+    return v;
+  }
+
+  float fbm2(vec3 p) {
+    return 0.64 * noise3(p) + 0.36 * noise3(p * 2.11 + 3.7);
+  }
+
+  float ridged(vec3 p) {
+    float n = fbm2(p);
+    return 1.0 - abs(n * 2.0 - 1.0);
+  }
+
+  float smin(float a, float b, float k) {
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+  }
+
+  float sdCapsule(vec3 p, vec3 a, vec3 b, float ra, float rb) {
+    vec3 pa = p - a;
+    vec3 ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+    float r = mix(ra, rb, h);
+    return length(pa - ba * h) - r;
+  }
+
+  float sdEllipsoid(vec3 p, vec3 r) {
+    float k0 = length(p / r);
+    float k1 = length(p / (r * r));
+    return k0 * (k0 - 1.0) / max(k1, 1e-4);
+  }
+
+  // Silhueta da foto, em espaço local y para cima.
+  // Crista baixa à esquerda, corpo comum, pilar dominante com cabeça em gancho,
+  // segundo pilar mais curto e um terceiro menor. Vãos escuros entre eles.
+  float pillarSdf(vec3 p) {
+    vec3 q = p;
+    q.x += 0.018 * sin(p.y * 3.1 + uSeed);
+    q.z += 0.012 * sin(p.y * 2.4 - p.x * 1.7);
+
+    // Crista inferior esquerda: vários picos, não um pé arredondado.
+    float ridge = sdCapsule(q, vec3(-0.78, -0.98, 0.04), vec3(-0.58, -0.28, 0.01), 0.22, 0.15);
+    ridge = min(ridge, sdCapsule(q, vec3(-0.68, -0.52, 0.02), vec3(-0.50, -0.02, 0.0), 0.13, 0.075));
+    ridge = min(ridge, sdCapsule(q, vec3(-0.96, -0.82, -0.01), vec3(-0.74, -0.16, 0.02), 0.09, 0.042));
+    ridge = min(ridge, sdCapsule(q, vec3(-0.50, -0.96, 0.05), vec3(-0.34, -0.36, 0.01), 0.10, 0.05));
+    ridge = min(ridge, sdEllipsoid(q - vec3(-0.62, -0.18, 0.0), vec3(0.12, 0.16, 0.08)));
+    ridge = min(ridge, sdCapsule(q, vec3(-0.88, -0.40, 0.0), vec3(-0.66, 0.00, 0.02), 0.06, 0.03));
+    ridge = min(ridge, sdCapsule(q, vec3(-0.80, -0.16, 0.01), vec3(-0.64, 0.08, 0.0), 0.045, 0.022));
+
+    // Corpo comum, mais alto que largo, ligado à crista.
+    float body = sdEllipsoid(q - vec3(-0.18, -0.08, 0.0), vec3(0.28, 0.32, 0.18));
+    body = smin(body, sdCapsule(q, vec3(-0.38, -0.34, 0.0), vec3(-0.04, 0.08, 0.02), 0.15, 0.12), 0.05);
+    body = smin(body, sdEllipsoid(q - vec3(-0.06, 0.10, 0.01), vec3(0.18, 0.20, 0.13)), 0.045);
+
+    // Pilar dominante: laje grossa inclinada e cabeça volumosa em gancho.
+    float shaft = sdCapsule(q, vec3(-0.04, 0.00, 0.0), vec3(0.16, 0.42, 0.02), 0.135, 0.10);
+    float neck = sdCapsule(q, vec3(0.14, 0.40, 0.02), vec3(0.34, 0.56, 0.0), 0.09, 0.074);
+    float head = sdEllipsoid(q - vec3(0.32, 0.66, -0.01), vec3(0.20, 0.11, 0.11));
+    float hook = sdCapsule(q, vec3(0.46, 0.62, 0.0), vec3(0.18, 0.80, -0.02), 0.075, 0.045);
+    float crown = sdCapsule(q, vec3(0.28, 0.74, 0.01), vec3(0.10, 0.88, -0.015), 0.05, 0.028);
+    head = smin(head, sdEllipsoid(q - vec3(0.40, 0.70, 0.0), vec3(0.09, 0.08, 0.07)), 0.02);
+    shaft = smin(shaft, sdEllipsoid(q - vec3(0.04, 0.22, 0.01), vec3(0.11, 0.16, 0.08)), 0.03);
+    float dominant = smin(shaft, neck, 0.024);
+    dominant = smin(dominant, smin(head, hook, 0.02), 0.022);
+    dominant = smin(dominant, crown, 0.016);
+
+    // Segundo pilar, mais curto, ponta arredondada.
+    float second = sdCapsule(q, vec3(0.02, 0.02, -0.03), vec3(0.52, 0.24, -0.02), 0.11, 0.062);
+    second = smin(second, sdEllipsoid(q - vec3(0.54, 0.25, -0.02), vec3(0.08, 0.06, 0.055)), 0.02);
+    second = smin(second, sdCapsule(q, vec3(0.32, 0.14, -0.02), vec3(0.46, 0.20, -0.01), 0.045, 0.028), 0.016);
+
+    // Terceiro pilar, menor e mais baixo.
+    float third = sdCapsule(q, vec3(0.06, -0.18, 0.02), vec3(0.46, -0.02, 0.0), 0.078, 0.042);
+    third = smin(third, sdEllipsoid(q - vec3(0.46, -0.01, 0.0), vec3(0.055, 0.04, 0.038)), 0.016);
+
+    float mass = smin(ridge, body, 0.05);
+    mass = smin(mass, dominant, 0.018);
+    mass = smin(mass, second, 0.014);
+    mass = smin(mass, third, 0.012);
+
+    // Vãos da foto: céu entre o gancho e o segundo pilar, e entre o segundo e o terceiro.
+    mass = max(mass, -sdEllipsoid(q - vec3(0.20, 0.34, 0.02), vec3(0.13, 0.15, 0.16)));
+    mass = max(mass, -sdEllipsoid(q - vec3(0.28, 0.06, 0.0), vec3(0.12, 0.10, 0.15)));
+    mass = max(mass, -sdEllipsoid(q - vec3(0.24, -0.14, 0.02), vec3(0.10, 0.07, 0.14)));
+    // Baía escura à esquerda do corpo central.
+    mass = max(mass, -sdEllipsoid(q - vec3(-0.34, 0.02, 0.06), vec3(0.10, 0.16, 0.10)));
+    // Mordidas no contorno, para a silhueta não ficar lisa.
+    mass = max(mass, -sdEllipsoid(q - vec3(-0.70, -0.48, 0.08), vec3(0.07, 0.09, 0.08)));
+    mass = max(mass, -sdEllipsoid(q - vec3(0.08, 0.52, 0.07), vec3(0.06, 0.07, 0.08)));
+    mass = max(mass, -sdEllipsoid(q - vec3(0.36, 0.18, 0.06), vec3(0.05, 0.045, 0.07)));
+    return mass;
+  }
+
+  float dustDensity(vec3 p, out float cavity, out float rimHint, out float eroded) {
+    float bound = pillarSdf(p);
+    if (bound > 0.16) {
+      cavity = 0.0;
+      rimHint = 0.0;
+      eroded = bound;
+      return 0.0;
+    }
+
+    vec3 warp = vec3(
+      fbm2(p * 2.6 + uSeed) - 0.5,
+      fbm2(p * 2.6 + vec3(4.2, uSeed, 1.1)) - 0.5,
+      fbm2(p * 2.6 + vec3(1.3, 2.8, uSeed)) - 0.5
+    );
+    vec3 pw = p + warp * 0.08;
+    float sdf = pillarSdf(pw);
+    float n = fbm3(pw * 4.2 + vec3(uSeed, 0.2, 1.4));
+    float lump = fbm2(pw * 2.15 + vec3(1.1, uSeed, 0.6)) - 0.5;
+    float ridgeN = ridged(pw * 5.6 + vec3(0.4, uSeed, 2.2));
+    float fine = ridged(pw * 8.4 + 1.7);
+    eroded = sdf - lump * 0.14 - (ridgeN - 0.5) * 0.09 - (fine - 0.5) * 0.012 - (n - 0.5) * 0.03;
+
+    float inside = smoothstep(0.02, -0.03, eroded);
+    float depth = smoothstep(0.0, -0.1, sdf);
+    cavity = clamp(smoothstep(0.36, 0.8, n) * 0.7 + depth * 0.4, 0.0, 1.0);
+
+    // Interior translúcido: o miolo escuro aparece através da borda.
+    float body = inside * mix(0.28, 0.55, 1.0 - cavity * 0.4);
+
+    float shell = exp(-pow(eroded / 0.018, 2.0));
+    rimHint = shell * smoothstep(0.05, -0.02, sdf);
+
+    float wisp = smoothstep(0.0, 0.08, -sdf) * smoothstep(-0.012, 0.05, eroded);
+    wisp *= smoothstep(0.64, 0.92, ridgeN) * 0.42;
+
+    return clamp(body + rimHint * 0.85 + wisp, 0.0, 2.0);
+  }
+
+  vec3 dustNormal(vec3 p) {
+    float e = 0.022;
+    vec2 k = vec2(1.0, -1.0);
+    vec3 n = k.xyy * pillarSdf(p + k.xyy * e)
+           + k.yyx * pillarSdf(p + k.yyx * e)
+           + k.yxy * pillarSdf(p + k.yxy * e)
+           + k.xxx * pillarSdf(p + k.xxx * e);
+    n = normalize(n + 1e-4);
+    float bump = ridged(p * 5.2) - 0.5;
+    float bump2 = fbm2(p * 3.2) - 0.5;
+    return normalize(n + vec3(bump + bump2, bump * 0.45, -bump * 0.7) * 0.7);
+  }
+
+  float rustField(vec3 p) {
+    float face = max(abs(p.x), max(abs(p.y), abs(p.z)));
+    if (face > 0.92) return 0.0;
+    float n = fbm2(p * 1.55 + vec3(2.1, uSeed, 0.4));
+    float n2 = fbm2(p * 3.1 + vec3(0.6, 1.4, uSeed));
+    // Nuvem irregular atrás dos pilares, sem encostar nas faces do volume.
+    vec3 c = (p - vec3(0.04, 0.2, -0.26)) * vec3(0.7, 0.58, 1.05);
+    float plume = smoothstep(1.2, 0.2, length(c) + (n - 0.5) * 0.8 + (n2 - 0.5) * 0.32);
+    float top = smoothstep(-1.1, -0.05, p.y * 0.75 + p.x * 0.08);
+    float behind = mix(0.0, 1.0, smoothstep(0.12, -0.35, p.z));
+    float safety = smoothstep(0.78, 0.42, face);
+    return plume * top * behind * safety * (0.4 + 0.6 * n);
+  }
+
+  vec2 hitBox(vec3 ro, vec3 rd) {
+    vec3 invRd = 1.0 / rd;
+    vec3 t0 = (-vec3(0.5) - ro) * invRd;
+    vec3 t1 = ( vec3(0.5) - ro) * invRd;
+    vec3 tmin = min(t0, t1);
+    vec3 tmax = max(t0, t1);
+    float tN = max(max(tmin.x, tmin.y), tmin.z);
+    float tF = min(min(tmax.x, tmax.y), tmax.z);
+    return vec2(tN, tF);
+  }
+
+  void main() {
+    vec3 ro = uCameraLocal;
+    vec3 rd = normalize(vLocalPos - uCameraLocal);
+    vec2 tb = hitBox(ro, rd);
+    if (tb.x > tb.y || tb.y < 0.0) discard;
+
+    float t = max(tb.x, 0.0);
+    float tEnd = tb.y;
+    float span = max(tEnd - t, 1e-3);
+    float fine = span / 34.0;
+    t += fine * hash13(vec3(gl_FragCoord.xy, 0.37));
+
+    vec3 col = vec3(0.0);
+    float alpha = 0.0;
+    vec3 light = normalize(uLightDir);
+
+    for (int i = 0; i < 56; i++) {
+      if (t > tEnd || alpha > 0.96) break;
+      vec3 p = (ro + rd * t) * 2.0;
+      float bound = pillarSdf(p);
+      float stepLen = fine;
+      if (bound > 0.12) stepLen = clamp(bound * 0.55, fine, fine * 3.2);
+
+      float rust = rustField(p);
+      if (rust > 0.01 && alpha < 0.96) {
+        float height = smoothstep(-0.9, 0.75, p.y + 0.1 * p.x);
+        vec3 rustCol = mix(vec3(0.02, 0.016, 0.03), vec3(0.48, 0.14, 0.04), height);
+        rustCol = mix(rustCol, vec3(1.05, 0.42, 0.1), smoothstep(-0.1, 0.75, p.y) * rust);
+        float rustA = clamp(rust * stepLen * 3.4, 0.0, 0.24) * (1.0 - alpha);
+        col += rustCol * rustA * 2.8;
+        alpha += rustA;
+      }
+
+      if (bound > 0.12) {
+        t += stepLen;
+        continue;
+      }
+
+      float cavity, rimHint, eroded;
+      float dens = dustDensity(p, cavity, rimHint, eroded);
+      if (dens > 0.03) {
+        vec3 n = dustNormal(p);
+        float ndl = clamp(dot(n, light), 0.0, 1.0);
+        float back = clamp(dot(n, -light), 0.0, 1.0);
+        float fres = pow(1.0 - abs(dot(n, -rd)), 2.1);
+        float ao = mix(0.18, 1.0, 1.0 - cavity);
+        float low = smoothstep(0.15, -0.78, p.y);
+
+        vec3 shadow = vec3(0.006, 0.014, 0.028);
+        vec3 steel = vec3(0.07, 0.18, 0.30);
+        vec3 silver = vec3(0.68, 0.82, 0.92);
+        vec3 ice = vec3(0.20, 0.46, 0.62);
+
+        // Interior quase negro; a luz e o azul ficam nas bordas e nas faces voltadas para cima.
+        float lit = pow(ndl, 0.75);
+        float core = smoothstep(-0.02, -0.12, eroded);
+        float skin = 1.0 - core;
+        vec3 dust = mix(vec3(0.01, 0.025, 0.045), vec3(0.10, 0.24, 0.38), 0.2 + 0.65 * lit);
+        dust *= mix(0.35, 1.0, skin);
+        dust *= mix(1.0, 0.4, cavity);
+        float edge = clamp(fres * 0.85 + rimHint * fres * 0.6, 0.0, 1.0);
+        dust = mix(dust, vec3(0.55, 0.74, 0.86), edge);
+        dust += vec3(0.62, 0.78, 0.9) * edge * 0.35;
+        dust += vec3(0.16, 0.36, 0.5) * low * 0.2;
+        float fold = ridged(p * 5.4 + vec3(uSeed, 0.3, 1.1));
+        dust *= mix(0.62, 1.18, fold);
+        dust += vec3(0.4, 0.16, 0.04) * back * rimHint * 0.04;
+        dust.b = max(dust.b, dust.r * 1.45);
+        dust.g = max(dust.g, dust.r * 1.12);
+
+        float ember = 0.0;
+        ember += exp(-length(p - vec3(0.28, 0.74, 0.02)) * 70.0);
+        ember += exp(-length(p - vec3(0.46, 0.20, 0.0)) * 78.0);
+        ember += exp(-length(p - vec3(0.38, -0.05, 0.02)) * 84.0);
+        ember += exp(-length(p - vec3(0.12, 0.56, 0.03)) * 80.0);
+        dust += vec3(0.95, 0.34, 0.08) * ember * rimHint * 0.55;
+
+        float a = clamp(dens * 0.62, 0.0, 0.9) * (1.0 - alpha);
+        col += dust * a;
+        alpha += a;
+      }
+
+      t += fine;
+    }
+
+    if (alpha < 0.012) discard;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
 
 export class PillarsOfCreation {
   constructor(scene, options = {}) {
@@ -480,32 +314,22 @@ export class PillarsOfCreation {
     this.scale = options.scale ?? 350;
     this.seed = options.seed ?? 1616;
     this.label = 'Pilares da Criação';
-    this.chartColor = '#d89b52';
+    this.chartColor = '#9eb8c8';
 
     this.ownedGeometries = [];
     this.ownedMaterials = [];
     this.animatedMaterials = [];
     this.billboards = [];
     this.starMaterials = [];
+    this._camLocal = new THREE.Vector3();
 
     this.object3D = new THREE.Group();
     this.object3D.position.copy(this.position);
+    this.object3D.rotation.set(0.0, -0.08, -0.02);
 
     this._buildMonument();
 
-    if (this.scene) {
-      this.scene.add(this.object3D);
-    }
-
-    this._onResize = () => {
-      const pr = Math.min(window.devicePixelRatio || 1, RENDER.maxPixelRatio);
-      for (const sm of this.starMaterials) {
-        sm.uniforms.uPixelRatio.value = pr;
-      }
-    };
-    if (typeof window !== 'undefined' && window.addEventListener) {
-      window.addEventListener('resize', this._onResize);
-    }
+    if (this.scene) this.scene.add(this.object3D);
   }
 
   _trackGeo(geo) {
@@ -518,346 +342,51 @@ export class PillarsOfCreation {
     return mat;
   }
 
-  _createMicroStarLayer(rng, count, bounds, zRange, renderOrder, allowReddened = false) {
-    const positions = new Float32Array(count * 3);
-    const sizes = new Float32Array(count);
-    const colors = new Float32Array(count * 3);
-    const phases = new Float32Array(count);
-
-    const crispPalette = [
-      new THREE.Color('#f2f8ff'),
-      new THREE.Color('#9cd0ff'),
-      new THREE.Color('#ffe1b0'),
-      new THREE.Color('#bddcff'),
-      ...(allowReddened
-        ? [new THREE.Color('#ffa05e'), new THREE.Color('#eb6a38')]
-        : []),
-    ];
-
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = (rng() - 0.5) * bounds.x;
-      positions[i * 3 + 1] = (rng() - 0.48) * bounds.y;
-      positions[i * 3 + 2] = zRange[0] + rng() * (zRange[1] - zRange[0]);
-      sizes[i] = 1.25 + Math.pow(rng(), 2.2) * 2.6;
-      phases[i] = rng() * Math.PI * 2;
-
-      const baseCol = crispPalette[Math.floor(rng() * crispPalette.length)];
-      const lum = 0.72 + Math.pow(rng(), 1.35) * 0.95;
-      colors[i * 3] = baseCol.r * lum;
-      colors[i * 3 + 1] = baseCol.g * lum;
-      colors[i * 3 + 2] = baseCol.b * lum;
-    }
-
-    const geo = this._trackGeo(new THREE.BufferGeometry());
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-    geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
-    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
-
-    const pr =
-      typeof window !== 'undefined'
-        ? Math.min(window.devicePixelRatio || 1, RENDER.maxPixelRatio)
-        : 1;
-
+  _buildMonument() {
+    const span = this.scale;
+    const geo = this._trackGeo(new THREE.BoxGeometry(1, 1, 1));
     const mat = this._trackMat(
       new THREE.ShaderMaterial({
         uniforms: {
           uTime: { value: 0 },
-          uPixelRatio: { value: pr },
+          uSeed: { value: (this.seed % 1000) * 0.017 },
+          uCameraLocal: { value: new THREE.Vector3(0, 0, 2) },
+          // Luz vinda de cima e de trás, como o brilho da foto.
+          uLightDir: { value: new THREE.Vector3(0.22, 0.62, -0.75).normalize() },
         },
-        vertexShader: MICRO_STAR_VERTEX,
-        fragmentShader: MICRO_STAR_FRAGMENT,
+        vertexShader: VOLUME_VERTEX,
+        fragmentShader: VOLUME_FRAGMENT,
         transparent: true,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        side: THREE.BackSide,
         fog: false,
       }),
     );
-    this.starMaterials.push(mat);
-
-    const pts = new THREE.Points(geo, mat);
-    pts.renderOrder = renderOrder;
-    return pts;
+    this.animatedMaterials.push(mat);
+    this.volumeMesh = new THREE.Mesh(geo, mat);
+    this.volumeMesh.scale.set(span * 1.22, span * 1.34, span * 1.05);
+    this.volumeMesh.renderOrder = 12;
+    this.object3D.add(this.volumeMesh);
+    this.volumeMat = mat;
   }
 
-  _dustUniforms(noiseTex, depthNorm, seed, opacity) {
-    return {
-      uNoise: { value: noiseTex },
-      uTime: { value: 0 },
-      uSliceDepth: { value: depthNorm },
-      uSliceSeed: { value: seed },
-      uOpacity: { value: opacity },
-      uCoreAmber: { value: new THREE.Color('#a85c28') },
-      uCopperColor: { value: new THREE.Color('#7a3e1e') },
-      uTerracotta: { value: new THREE.Color('#4e2618') },
-      uGoldColor: { value: new THREE.Color('#d4a04e') },
-      uIonCyanColor: { value: new THREE.Color('#7ad8ea') },
-      uTealVeil: { value: new THREE.Color('#2a7a8c') },
-      uCrimsonEmbed: { value: new THREE.Color('#e42238') },
-    };
-  }
-
-  _buildMonument() {
-    const rng = mulberry32(this.seed);
-    const noiseTex = assetLoader.getFxTexture('noiseFbm') || createFbmNoiseTexture(256);
-    const span = this.scale;
-    const unitPlane = this._trackGeo(new THREE.PlaneGeometry(1, 1));
-
-    const volumeRoot = new THREE.Group();
-    volumeRoot.rotation.set(0.03, -0.14, 0.01);
-    this.object3D.add(volumeRoot);
-
-    const backStars = this._createMicroStarLayer(
-      rng,
-      520,
-      { x: span * 1.7, y: span * 1.5 },
-      [-span * 0.36, -span * 0.16],
-      2,
-      true,
-    );
-    volumeRoot.add(backStars);
-
-    const hazeConfigs = [
-      { zNorm: -0.28, scale: 1.52, opacity: 0.62, rotZ: -0.06, seed: 0.31 },
-      { zNorm: -0.16, scale: 1.30, opacity: 0.48, rotZ: 0.10, seed: 0.77 },
-      { zNorm: -0.08, scale: 1.18, opacity: 0.34, rotZ: -0.12, seed: 1.14 },
-    ];
-    hazeConfigs.forEach((hc, idx) => {
-      const hazeMat = this._trackMat(
-        new THREE.ShaderMaterial({
-          uniforms: {
-            uTime: { value: 0 },
-            uSeed: { value: hc.seed },
-            uOpacity: { value: hc.opacity },
-            uDeepNavy: { value: new THREE.Color('#082033') },
-            uSteelBlue: { value: new THREE.Color('#1a4d72') },
-            uSoftTeal: { value: new THREE.Color('#2f8a9a') },
-          },
-          vertexShader: PILLAR_VERTEX,
-          fragmentShader: DEEP_HAZE_FRAGMENT,
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          fog: false,
-        }),
-      );
-      this.animatedMaterials.push(hazeMat);
-
-      const hazeMesh = new THREE.Mesh(unitPlane, hazeMat);
-      hazeMesh.position.set(span * 0.01, span * 0.02, hc.zNorm * span);
-      hazeMesh.rotation.z = hc.rotZ;
-      hazeMesh.scale.set(span * hc.scale, span * hc.scale * 1.04, 1);
-      hazeMesh.renderOrder = 4 + idx;
-      volumeRoot.add(hazeMesh);
-    });
-
-    const sliceConfigs = [
-      { zNorm: -0.12, opacity: 0.30, rotY: -0.16, rotX: 0.03, scale: 1.03, seed: 0.13 },
-      { zNorm: -0.07, opacity: 0.40, rotY: 0.11, rotX: -0.02, scale: 1.02, seed: 0.29 },
-      { zNorm: -0.03, opacity: 0.50, rotY: -0.05, rotX: 0.02, scale: 1.0, seed: 0.47 },
-      { zNorm: 0.0, opacity: 0.58, rotY: 0.0, rotX: 0.0, scale: 1.0, seed: 0.63 },
-      { zNorm: 0.035, opacity: 0.46, rotY: 0.07, rotX: -0.02, scale: 0.99, seed: 0.79 },
-      { zNorm: 0.08, opacity: 0.34, rotY: -0.12, rotX: 0.03, scale: 0.97, seed: 0.93 },
-      { zNorm: 0.12, opacity: 0.24, rotY: 0.15, rotX: -0.03, scale: 0.95, seed: 1.09 },
-    ];
-
-    sliceConfigs.forEach((cfg, idx) => {
-      const depthNorm = cfg.zNorm / 0.12;
-      const dustMat = this._trackMat(
-        new THREE.ShaderMaterial({
-          uniforms: this._dustUniforms(noiseTex, depthNorm, cfg.seed, cfg.opacity),
-          vertexShader: PILLAR_VERTEX,
-          fragmentShader: DUST_PILLARS_FRAGMENT,
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          blending: THREE.NormalBlending,
-          fog: false,
-        }),
-      );
-      this.animatedMaterials.push(dustMat);
-
-      const sliceMesh = new THREE.Mesh(unitPlane, dustMat);
-      sliceMesh.position.set(depthNorm * span * 0.012, 0, cfg.zNorm * span);
-      sliceMesh.rotation.set(cfg.rotX, cfg.rotY, 0);
-      sliceMesh.scale.set(span * cfg.scale, span * cfg.scale * 1.06, 1);
-      sliceMesh.renderOrder = 10 + idx;
-      volumeRoot.add(sliceMesh);
-    });
-
-    [-0.78, 0.78].forEach((ang, idx) => {
-      const sideDustMat = this._trackMat(
-        new THREE.ShaderMaterial({
-          uniforms: this._dustUniforms(noiseTex, idx === 0 ? -0.32 : 0.32, 1.37 + idx * 0.43, 0.36),
-          vertexShader: PILLAR_VERTEX,
-          fragmentShader: DUST_PILLARS_FRAGMENT,
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          blending: THREE.NormalBlending,
-          fog: false,
-        }),
-      );
-      this.animatedMaterials.push(sideDustMat);
-
-      const obliqueMesh = new THREE.Mesh(unitPlane, sideDustMat);
-      obliqueMesh.rotation.y = ang;
-      obliqueMesh.scale.set(span * 0.7, span * 1.04, 1);
-      obliqueMesh.renderOrder = 18 + idx;
-      volumeRoot.add(obliqueMesh);
-    });
-
-    const wispMat = this._trackMat(
-      new THREE.ShaderMaterial({
-        uniforms: {
-          uTime: { value: 0 },
-          uSliceSeed: { value: 0.63 },
-          uOpacity: { value: 0.42 },
-          uCyanMist: { value: new THREE.Color('#7fe0f0') },
-          uDeepBlueMist: { value: new THREE.Color('#2a6ea0') },
-        },
-        vertexShader: PILLAR_VERTEX,
-        fragmentShader: PHOTOEVAP_WISPS_FRAGMENT,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        fog: false,
-      }),
-    );
-    this.animatedMaterials.push(wispMat);
-
-    const wispMesh = new THREE.Mesh(unitPlane, wispMat);
-    wispMesh.position.set(0, 0, span * 0.015);
-    wispMesh.scale.set(span, span * 1.06, 1);
-    wispMesh.renderOrder = 22;
-    volumeRoot.add(wispMesh);
-
-    const rubyProtostars = [
-      { x: -0.065, y: 0.385, z: 0.014, size: 0.034, phase: 0.5 },
-      { x: 0.150, y: 0.205, z: 0.012, size: 0.046, phase: 2.2 },
-      { x: 0.265, y: -0.020, z: -0.012, size: 0.040, phase: 4.1 },
-      { x: 0.110, y: 0.140, z: 0.016, size: 0.028, phase: 1.4 },
-      { x: 0.210, y: 0.010, z: 0.010, size: 0.026, phase: 3.6 },
-    ];
-
-    rubyProtostars.forEach((rk, idx) => {
-      const knotMat = this._trackMat(
-        new THREE.ShaderMaterial({
-          uniforms: {
-            uTime: { value: 0 },
-            uPhase: { value: rk.phase },
-            uPinColor: { value: new THREE.Color('#ff9a86') },
-            uCrimsonColor: { value: new THREE.Color('#e21d32') },
-          },
-          vertexShader: PILLAR_VERTEX,
-          fragmentShader: RUBY_PROTOSTAR_FRAGMENT,
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          fog: false,
-        }),
-      );
-      this.animatedMaterials.push(knotMat);
-
-      const knotMesh = new THREE.Mesh(unitPlane, knotMat);
-      knotMesh.position.set(rk.x * span, rk.y * span * 1.06, rk.z * span);
-      knotMesh.scale.setScalar(span * rk.size);
-      knotMesh.renderOrder = 30 + idx;
-      volumeRoot.add(knotMesh);
-      this.billboards.push(knotMesh);
-    });
-
-    const embeddedAndFrontStars = this._createMicroStarLayer(
-      rng,
-      460,
-      { x: span * 1.48, y: span * 1.36 },
-      [-span * 0.12, span * 0.26],
-      28,
-      true,
-    );
-    volumeRoot.add(embeddedAndFrontStars);
-
-    const diffractionStars = [
-      { x: -0.30, y: 0.34, z: 0.06, size: 0.070, color: '#a8d8ff', phase: 0.3 },
-      { x: 0.02, y: 0.28, z: 0.07, size: 0.062, color: '#ffe6c4', phase: 1.7 },
-      { x: 0.26, y: 0.22, z: 0.05, size: 0.074, color: '#8cc8ff', phase: 2.9 },
-      { x: 0.08, y: 0.04, z: 0.08, size: 0.054, color: '#ffd29e', phase: 4.1 },
-      { x: 0.36, y: -0.08, z: 0.06, size: 0.060, color: '#d4ebff', phase: 5.4 },
-      { x: -0.40, y: -0.24, z: 0.09, size: 0.052, color: '#ffb980', phase: 3.3 },
-      { x: -0.08, y: 0.52, z: 0.04, size: 0.050, color: '#f4fbff', phase: 2.1 },
-      { x: 0.18, y: 0.36, z: 0.08, size: 0.046, color: '#cfe8ff', phase: 0.9 },
-    ];
-
-    diffractionStars.forEach((ds, idx) => {
-      const diffMat = this._trackMat(
-        new THREE.ShaderMaterial({
-          uniforms: {
-            uTime: { value: 0 },
-            uPhase: { value: ds.phase },
-            uStarColor: { value: new THREE.Color(ds.color) },
-          },
-          vertexShader: PILLAR_VERTEX,
-          fragmentShader: FINE_DIFFRACTION_STAR_FRAGMENT,
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          fog: false,
-        }),
-      );
-      this.animatedMaterials.push(diffMat);
-
-      const starMesh = new THREE.Mesh(unitPlane, diffMat);
-      starMesh.position.set(ds.x * span, ds.y * span * 1.06, ds.z * span);
-      starMesh.scale.setScalar(span * ds.size);
-      starMesh.renderOrder = 36 + idx;
-      volumeRoot.add(starMesh);
-      this.billboards.push(starMesh);
-    });
-  }
-
-  applyExternalNoiseTexture(tex) {
-    if (!tex) return;
-    for (const mat of this.animatedMaterials) {
-      if (mat.uniforms.uNoise) {
-        mat.uniforms.uNoise.value = tex;
-      }
-    }
-  }
+  applyExternalNoiseTexture() {}
 
   update(elapsed, cameraPosition = null) {
-    for (const mat of this.animatedMaterials) {
-      if (mat.uniforms.uTime) {
-        mat.uniforms.uTime.value = elapsed;
-      }
-    }
-    for (const sm of this.starMaterials) {
-      sm.uniforms.uTime.value = elapsed;
-    }
-    if (cameraPosition) {
-      for (const bb of this.billboards) {
-        bb.lookAt(cameraPosition);
-      }
+    this.volumeMat.uniforms.uTime.value = elapsed;
+    if (cameraPosition && this.volumeMesh) {
+      this.volumeMesh.updateWorldMatrix(true, false);
+      this._camLocal.copy(cameraPosition);
+      this.volumeMesh.worldToLocal(this._camLocal);
+      this.volumeMat.uniforms.uCameraLocal.value.copy(this._camLocal);
     }
   }
 
   dispose() {
-    if (typeof window !== 'undefined' && window.removeEventListener) {
-      window.removeEventListener('resize', this._onResize);
-    }
-    for (const g of this.ownedGeometries) {
-      g.dispose();
-    }
+    for (const g of this.ownedGeometries) g.dispose();
     this.ownedGeometries.length = 0;
-    for (const m of this.ownedMaterials) {
-      m.dispose();
-    }
+    for (const m of this.ownedMaterials) m.dispose();
     this.ownedMaterials.length = 0;
-    if (this.scene) {
-      this.scene.remove(this.object3D);
-    }
+    if (this.scene) this.scene.remove(this.object3D);
   }
 }

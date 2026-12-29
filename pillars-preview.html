@@ -59,6 +59,7 @@
       <span>PILARES DA CRIAÇÃO · PREVIEW ISOLADO</span>
       <button id="btn-medium">visão geral (média dist.)</button>
       <button id="btn-close">close-up (poeira + rim + rubi)</button>
+      <button id="btn-side">outro ângulo</button>
       <button id="btn-orbit">órbita 3D</button>
     </div>
 
@@ -91,7 +92,7 @@
         powerPreference: 'high-performance',
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.08;
@@ -104,9 +105,9 @@
       composer.addPass(new RenderPass(scene, camera));
       const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(Math.floor((window.innerWidth * pr) / 2), Math.floor((window.innerHeight * pr) / 2)),
-        0.58,
-        0.48,
-        0.86,
+        0.16,
+        0.4,
+        1.05,
       );
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
@@ -162,23 +163,22 @@
 
       function applyCameraPreset(preset, elapsed = 0) {
         if (preset === 'close') {
-          // Close-up das colunas translúcidas, rim ciano e nós carmesim
-          camera.position.set(-28, 36, 154);
-          lookTarget.set(-18, 42, 0);
+          camera.position.set(40, 70, 210);
+          lookTarget.set(30, 55, 0);
           camera.lookAt(lookTarget);
-        } else if (preset === 'close-angled') {
-          camera.position.set(78, 36, 152);
-          lookTarget.set(10, 42, 0);
+        } else if (preset === 'close-angled' || preset === 'side') {
+          camera.position.set(290, 24, 170);
+          lookTarget.set(-10, -4, 0);
           camera.lookAt(lookTarget);
         } else if (preset === 'orbit') {
           const ang = elapsed * 0.25;
-          camera.position.set(Math.sin(ang) * 320, 18 + Math.sin(ang * 0.5) * 30, Math.cos(ang) * 320);
-          lookTarget.set(0, -10, 0);
+          camera.position.set(Math.sin(ang) * 340, 24 + Math.sin(ang * 0.5) * 28, Math.cos(ang) * 340);
+          lookTarget.set(0, 0, 0);
           camera.lookAt(lookTarget);
         } else {
-          // Média distância mostrando a base teal dissolvida + as 3 colunas inteiras
-          camera.position.set(-14, -8, 355);
-          lookTarget.set(-8, -8, 0);
+          // Enquadramento próximo da foto: massa inclinada da esquerda baixa para o alto à direita
+          camera.position.set(-34, -40, 520);
+          lookTarget.set(-8, -12, 0);
           camera.lookAt(lookTarget);
         }
       }
@@ -191,6 +191,10 @@
       });
       document.getElementById('btn-close').addEventListener('click', () => {
         mode = 'close';
+        applyCameraPreset(mode);
+      });
+      document.getElementById('btn-side').addEventListener('click', () => {
+        mode = 'side';
         applyCameraPreset(mode);
       });
       document.getElementById('btn-orbit').addEventListener('click', () => {
