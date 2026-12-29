@@ -4,9 +4,9 @@
 
 ## Experiência
 
-O céu continua quase vazio. De vez em quando aparece um mundo: um gigante ocre com duas luas, ou um planeta rochoso / oceânico longe do berço. Nada disso compete com relíquia, não tem anel e não usa linha de órbita.
+O céu continua quase vazio. De vez em quando aparece um mundo: um gigante ocre com duas luas, um gigante azul-gelo (sem anéis) com três luas em planos distintos, ou um planeta rochoso / oceânico longe do berço. Nada disso compete com relíquia, não tem anel e não usa linha de órbita.
 
-Júpiter fica em `(-340, 22, -310)`, a cerca de 460 u do início, longe dos Pilares. Dá para achá-lo olhando nessa direção e se aproximar até a folga da câmera. A sonda é empurrada para fora e perde a velocidade de entrada; não há teleporte nem prisão.
+Júpiter fica em `(-440, -24, -610)` (`radius: 26`), a cerca de 753 u do início e levemente abaixo da linha do horizonte, longe dos Pilares (`(480, -45, -360)`). O gigante azul-gelo fica à esquerda-trás em `(-760, -22, 340)` (`radius: 21`), a ~833 u do início, acompanhado por três luas orbitando em inclinações e ritmos diferentes. Dá para achá-los olhando nessas direções e se aproximar até a folga da câmera. A sonda é empurrada para fora e perde a velocidade de entrada; não há teleporte nem prisão.
 
 ## O que a versão antiga tinha de ruim
 
@@ -26,14 +26,15 @@ O visual novo não reaproveita esse shader. Órbita, espaçamento e aproximaçã
 
 ## Visual atual
 
-Mapas oficiais, porque a superfície procedural não chegou perto das fotos da NASA.
+Mapas equiretangulares 2:1 sem costura, porque a superfície procedural não chegou perto das fotos astronômicas.
 
 - Júpiter: Cassini PIA07782, 3601×1801, com ajuste leve de cor em direção ao retrato Hubble 2017. Oblato, rotação lenta, sol fixo, escurecimento de limbo, atmosfera fina.
-- Luas: Io e Calisto. Europa e Ganimedes ficaram de fora: mosaico remendado e polos pinçados.
-- Errantes: Marte (rochoso) e Terra (oceânico). Sem gigante azul, sem Plutão, sem mundo gelado — os mapas disponíveis tinham falha preta, colagem ou polo ruim.
+- Luas de Júpiter: Io e Calisto.
+- Gigante azul-gelo (estilo Netuno / Voyager 2): faixas cobalto e cerúleo, mancha oval azul-marinho e cirrus finos de metano (`neptune.jpg`, 2048×1024), acompanhado por três luas em órbitas inclinadas (`triton.jpg`, `proteus.jpg`).
+- Errantes: Marte (rochoso) e Terra (oceânico).
 - Sem anéis.
 
-Download dos cinco mapas: cerca de 2,0 MB.
+Download total dos mapas planetários: cerca de 2,3 MB.
 
 Ainda dá para notar: o gigante sai um pouco mais creme e menos rosado que o retrato Hubble 2017; de muito perto a superfície fica um pouco mais macia que a foto; a calota norte de Marte está suave; Calisto é escura, mas craterada.
 

@@ -3,6 +3,7 @@ import { PLANET_SUN, PLANET_LAYOUT } from '../data/planets.js';
 import {
   fadeForDistance,
   jupiterBody,
+  neptuneBody,
   placePlanetsInRegion,
   planetsNear,
 } from './planetPlacement.js';
@@ -154,8 +155,15 @@ export class PlanetaryBodies {
     this.textures = new Map();
     this.pendingMaps = new Map();
     this.jupiter = jupiterBody();
+    this.neptune = neptuneBody();
     this.jupiterView = this._createBody(this.jupiter, 128, 84);
     this.moonViews = this.jupiter.moons.map((moon) => this._createMoon(moon));
+    this.neptuneView = this._createBody(this.neptune, 120, 80);
+    this.neptuneMoonViews = this.neptune.moons.map((moon) => this._createMoon(moon));
+    this.giantSystems = [
+      { body: this.jupiter, view: this.jupiterView, moonViews: this.moonViews },
+      { body: this.neptune, view: this.neptuneView, moonViews: this.neptuneMoonViews },
+    ];
     this.wandererViews = new Map();
     this.time = 0;
     this._fogColor = new THREE.Color('#03040a');
@@ -199,7 +207,14 @@ export class PlanetaryBodies {
   }
 
   _createBody(spec, widthSegs, heightSegs) {
-    const fallback = spec.kind === 'ocean' ? '#2a5f9a' : spec.kind === 'rocky' ? '#8a4a32' : '#c4a882';
+    const fallback =
+      spec.kind === 'iceGiant'
+        ? '#1e5b9e'
+        : spec.kind === 'ocean'
+          ? '#2a5f9a'
+          : spec.kind === 'rocky'
+            ? '#8a4a32'
+            : '#c4a882';
     const material = makeBodyMaterial(spec.night, spec.rim, spec.rimStrength, fallback);
     const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(spec.radius, widthSegs, heightSegs),
@@ -228,8 +243,9 @@ export class PlanetaryBodies {
   }
 
   _createMoon(moon) {
-    const material = makeBodyMaterial(moon.night, '#d8c8a8', 0.02, '#b7a48a');
+    const material = makeBodyMaterial(moon.night, moon.rim || '#d8c8a8', 0.024, '#b7a48a');
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(moon.radius, 64, 42), material);
+    mesh.rotation.y = moon.mapRotation || 0;
     this.group.add(mesh);
     this._loadMap(moon.map, material);
     return { spec: moon, mesh, material };
@@ -284,39 +300,42 @@ export class PlanetaryBodies {
   update(dt, elapsed, playerPosition, scene = this.scene) {
     this.time = elapsed;
     this._syncFog(scene);
-
-    const jupiterDist = Math.hypot(
-      playerPosition.x - this.jupiter.position.x,
-      playerPosition.y - this.jupiter.position.y,
-      playerPosition.z - this.jupiter.position.z,
-    );
-    const jupiterFade = fadeForDistance(jupiterDist);
-    this.jupiterView.mesh.rotation.y = (this.jupiter.mapRotation || 0) + elapsed * this.jupiter.spin;
-    this._applyFade(this.jupiterView, jupiterFade);
-
     this._proximity.length = 0;
-    if (jupiterFade > 0.01) {
-      this._proximity.push({
-        radius: this.jupiter.radius,
-        position: this.jupiter.position,
-      });
-    }
 
-    for (const moonView of this.moonViews) {
-      const world = moonWorldPosition(
-        this.jupiter.position,
-        moonView.spec,
-        elapsed,
-        this._moonScratch,
+    for (const system of this.giantSystems) {
+      const { body, view, moonViews } = system;
+      const dist = Math.hypot(
+        playerPosition.x - body.position.x,
+        playerPosition.y - body.position.y,
+        playerPosition.z - body.position.z,
       );
-      moonView.mesh.position.set(world.x, world.y, world.z);
-      moonView.mesh.rotation.y = elapsed * moonView.spec.spin;
-      this._applyFade(moonView, jupiterFade);
-      if (jupiterFade > 0.01) {
+      const fade = fadeForDistance(dist);
+      view.mesh.rotation.y = (body.mapRotation || 0) + elapsed * body.spin;
+      this._applyFade(view, fade);
+
+      if (fade > 0.01) {
         this._proximity.push({
-          radius: moonView.spec.radius,
-          position: { x: world.x, y: world.y, z: world.z },
+          radius: body.radius,
+          position: body.position,
         });
+      }
+
+      for (const moonView of moonViews) {
+        const world = moonWorldPosition(
+          body.position,
+          moonView.spec,
+          elapsed,
+          this._moonScratch,
+        );
+        moonView.mesh.position.set(world.x, world.y, world.z);
+        moonView.mesh.rotation.y = (moonView.spec.mapRotation || 0) + elapsed * moonView.spec.spin;
+        this._applyFade(moonView, fade);
+        if (fade > 0.01) {
+          this._proximity.push({
+            radius: moonView.spec.radius,
+            position: { x: world.x, y: world.y, z: world.z },
+          });
+        }
       }
     }
 
@@ -376,6 +395,10 @@ export class PlanetaryBodies {
     return this.jupiter;
   }
 
+  getIceGiant() {
+    return this.neptune;
+  }
+
   findAnyWanderer() {
     return placePlanetsInRegion(-3, 3).wanderers[0] || null;
   }
@@ -386,8 +409,14 @@ export class PlanetaryBodies {
       .map((view) => view.spec);
   }
 
-  getMoonWorldPositions() {
-    return this.moonViews.map((view) => ({
+  getMoonWorldPositions(parentId = null) {
+    const views =
+      parentId === 'neptune'
+        ? this.neptuneMoonViews
+        : parentId === 'jupiter'
+          ? this.moonViews
+          : [...this.moonViews, ...this.neptuneMoonViews];
+    return views.map((view) => ({
       id: view.spec.id,
       label: view.spec.label,
       radius: view.spec.radius,

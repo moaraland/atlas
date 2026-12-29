@@ -53,6 +53,7 @@ O jogo resolve o arquivo com o `base` relativo do Vite (`./audio/ultra-deep-fiel
 Arquivos em `public/textures/planets/`, carregados por `src/world/PlanetaryBodies.js`:
 - `jupiter.jpg` — Cassini PIA07782 (3601×1801)
 - `io.jpg`, `callisto.jpg` — luas de Júpiter
+- `neptune.jpg`, `triton.jpg`, `proteus.jpg` — gigante azul-gelo e suas luas
 - `mars.jpg`, `earth.jpg` — mundos errantes
 
 Crédito: NASA / JPL-Caltech / USGS. Não sugerir endosso. Termos: [NASA Images and Media](https://www.nasa.gov/nasa-brand-center/images-and-media/), [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/), [USGS Copyrights and Credits](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits).

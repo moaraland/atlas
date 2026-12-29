@@ -1,5 +1,5 @@
 import { mulberry32, hashString } from '../core/Rng.js';
-import { JUPITER, PLANET_LAYOUT, WANDERERS } from '../data/planets.js';
+import { JUPITER, NEPTUNE, PLANET_LAYOUT, WANDERERS } from '../data/planets.js';
 
 function dist2(a, b) {
   const dx = a.x - b.x;
@@ -16,7 +16,7 @@ function cellPriority(cx, cy, cz) {
   return hashString(`prio|${cx}|${cy}|${cz}`);
 }
 
-export function jupiterBody(layout = JUPITER) {
+function cloneGiant(layout) {
   return {
     id: layout.id,
     kind: layout.kind,
@@ -37,6 +37,14 @@ export function jupiterBody(layout = JUPITER) {
     moons: layout.moons.map((moon) => ({ ...moon })),
     landmark: true,
   };
+}
+
+export function jupiterBody(layout = JUPITER) {
+  return cloneGiant(layout);
+}
+
+export function neptuneBody(layout = NEPTUNE) {
+  return cloneGiant(layout);
 }
 
 function candidateInCell(cx, cy, cz, layout) {
@@ -82,10 +90,12 @@ function beats(ax, ay, az, bx, by, bz) {
   return az < bz;
 }
 
-function passesLandmarks(candidate, jupiter, layout) {
+function passesLandmarks(candidate, jupiter, neptune, layout) {
   const origin = { x: 0, y: 0, z: 0 };
   if (dist2(candidate.position, origin) < layout.spawnClearance ** 2) return false;
   if (dist2(candidate.position, jupiter.position) < layout.jupiterClearance ** 2) return false;
+  const nepClear = layout.neptuneClearance ?? layout.jupiterClearance;
+  if (neptune && dist2(candidate.position, neptune.position) < nepClear ** 2) return false;
   return true;
 }
 
@@ -94,8 +104,9 @@ function passesLandmarks(candidate, jupiter, layout) {
 export function acceptedWanderer(cx, cy, cz, options = {}) {
   const layout = { ...PLANET_LAYOUT, ...options.layout };
   const jupiter = jupiterBody(options.jupiter || JUPITER);
+  const neptune = neptuneBody(options.neptune || NEPTUNE);
   const candidate = candidateInCell(cx, cy, cz, layout);
-  if (!candidate || !passesLandmarks(candidate, jupiter, layout)) return null;
+  if (!candidate || !passesLandmarks(candidate, jupiter, neptune, layout)) return null;
 
   for (let dx = -1; dx <= 1; dx += 1) {
     for (let dy = -1; dy <= 1; dy += 1) {
@@ -105,7 +116,7 @@ export function acceptedWanderer(cx, cy, cz, options = {}) {
         const ny = cy + dy;
         const nz = cz + dz;
         const other = candidateInCell(nx, ny, nz, layout);
-        if (!other || !passesLandmarks(other, jupiter, layout)) continue;
+        if (!other || !passesLandmarks(other, jupiter, neptune, layout)) continue;
         if (dist2(candidate.position, other.position) >= layout.minSeparation ** 2) continue;
         if (beats(nx, ny, nz, cx, cy, cz)) return null;
       }
@@ -117,6 +128,7 @@ export function acceptedWanderer(cx, cy, cz, options = {}) {
 
 export function placePlanetsInRegion(minCell, maxCell, options = {}) {
   const jupiter = jupiterBody(options.jupiter || JUPITER);
+  const neptune = neptuneBody(options.neptune || NEPTUNE);
   const placed = [];
 
   for (let cx = minCell; cx <= maxCell; cx += 1) {
@@ -128,7 +140,7 @@ export function placePlanetsInRegion(minCell, maxCell, options = {}) {
     }
   }
 
-  return { jupiter, wanderers: placed };
+  return { jupiter, neptune, wanderers: placed };
 }
 
 export function planetsNear(position, options = {}) {
@@ -138,6 +150,7 @@ export function planetsNear(position, options = {}) {
   const cy = Math.floor(position.y / layout.cellSize);
   const cz = Math.floor(position.z / layout.cellSize);
   const jupiter = jupiterBody(options.jupiter || JUPITER);
+  const neptune = neptuneBody(options.neptune || NEPTUNE);
   const wanderers = [];
 
   for (let ix = cx - reach; ix <= cx + reach; ix += 1) {
@@ -153,7 +166,7 @@ export function planetsNear(position, options = {}) {
     }
   }
 
-  return { jupiter, wanderers };
+  return { jupiter, neptune, wanderers };
 }
 
 export function fadeForDistance(distance, layout = PLANET_LAYOUT) {

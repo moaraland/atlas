@@ -436,17 +436,35 @@ window.__deriva = {
     this.lookAtPillars();
     return `perto dos Pilares da Criação (${distance})`;
   },
-  goNearJupiter(distance = 118) {
+  goNearJupiter(distance = 84) {
     const jupiter = planets.getJupiter();
     player.position.set(
-      jupiter.position.x + 18,
-      jupiter.position.y + 10,
+      jupiter.position.x + 12,
+      jupiter.position.y + 6,
       jupiter.position.z + distance,
     );
     player.prevPosition.copy(player.position);
     player.velocity.set(0, 0, 0);
     this.lookAtJupiter();
     return `perto do gigante ocre (${distance})`;
+  },
+  lookAtIceGiant() {
+    const iceGiant = planets.getIceGiant();
+    const dx = iceGiant.position.x - player.position.x;
+    const dy = iceGiant.position.y - player.position.y;
+    const dz = iceGiant.position.z - player.position.z;
+    return this.lookAtDirection(dx, dy, dz);
+  },
+  goNearIceGiant(distance = 76) {
+    const iceGiant = planets.getIceGiant();
+    const approach = new THREE.Vector3(-iceGiant.position.x, 8, -iceGiant.position.z + 260).normalize();
+    player.position
+      .set(iceGiant.position.x, iceGiant.position.y, iceGiant.position.z)
+      .addScaledVector(approach, distance);
+    player.prevPosition.copy(player.position);
+    player.velocity.set(0, 0, 0);
+    this.lookAtIceGiant();
+    return `perto do gigante azul-gelo (${distance})`;
   },
   goNearWanderer(distance = 62) {
     const wanderer = planets.findAnyWanderer();
