@@ -24,7 +24,7 @@ export const PALETTE = {
 export const WORLD = {
   chunkSize: 600,
   loadRadius: 1,
-  relicsPerChunk: { min: 5, max: 9 },
+  relicsPerChunk: { min: 4, max: 6 },
   shockwaveChancePerChunk: 0.5,
   nebulaPerChunk: { min: 1, max: 2 },
   blackHoleChancePerChunk: 0.05,
