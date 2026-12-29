@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { createRadialGlowTexture, createSoftRingTexture } from '../utils/ProceduralTextures.js';
 import { createAccretionDiskMaterial, createEventHorizonMaterial } from './AccretionShader.js';
-import { RENDER } from '../constants.js';
+import { LANDMARK, RENDER } from '../constants.js';
+import { applyLandmarkFade } from './landmarkFade.js';
+import { deepSkyOffset } from './landmarkPlacement.js';
 
 // Cenário profundo: objetos interestelares distantes que acompanham a câmera
 // (buraco negro com disco turbulento, magnetar com jatos polares e cometas com cauda afilada).
 
-const SKY_RADIUS = 640;
+const SKY_RADIUS = LANDMARK.deepSky.radius;
 const COMET_RESPAWN_MARGIN = 1.05;
 const COMET_TAIL_POINTS = 32;
 
@@ -225,18 +227,17 @@ export class DeepSky {
     this.group = new THREE.Group();
 
     this.blackHole = buildBlackHole();
-    this.blackHole.position
-      .copy(new THREE.Vector3(0.45, 0.18, -0.87).normalize())
-      .multiplyScalar(SKY_RADIUS * 0.92);
+    const bhOffset = deepSkyOffset('blackHole');
+    this.blackHole.position.set(bhOffset.x, bhOffset.y, bhOffset.z);
     this.blackHole.userData.horizonRadius = 9.2;
     this.blackHole.userData.lensRadius = 78;
     this.group.add(this.blackHole);
 
     this.magnetar = buildMagnetar();
-    this.magnetar.position
-      .copy(new THREE.Vector3(-0.7, 0.35, 0.55).normalize())
-      .multiplyScalar(SKY_RADIUS);
+    const magOffset = deepSkyOffset('magnetar');
+    this.magnetar.position.set(magOffset.x, magOffset.y, magOffset.z);
     this.group.add(this.magnetar);
+    this.skyFade = { blackHole: 1, magnetar: 1 };
 
     this.comets = [];
     for (let i = 0; i < 3; i++) {
@@ -262,6 +263,11 @@ export class DeepSky {
     const radial = comet.pos.clone().normalize();
     comet.dir.crossVectors(radial, randomUnitVector()).normalize();
     comet.speed = 5 + Math.random() * 7;
+  }
+
+  setSkyLandmarkFade({ blackHole = 1, magnetar = 1 } = {}) {
+    this.skyFade.blackHole = blackHole;
+    this.skyFade.magnetar = magnetar;
   }
 
   applyExternalNoiseTexture(tex) {
@@ -321,5 +327,8 @@ export class DeepSky {
       }
       tailAttr.needsUpdate = true;
     }
+
+    applyLandmarkFade(this.blackHole, this.skyFade.blackHole);
+    applyLandmarkFade(this.magnetar, this.skyFade.magnetar);
   }
 }

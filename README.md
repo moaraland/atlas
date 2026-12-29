@@ -36,6 +36,7 @@ Abra http://localhost:5173/ e clique (ou pressione `Enter`/`Space`) para começa
 - **Diário local (`localStorage`):** cada nova visita começa fresca no **Véu I / Estágio 0**, enquanto o painel `C` guarda coleção, descobertas e o véu mais distante entre sessões — com botão discreto para limpar memória e fallback silencioso em memória caso `localStorage` esteja indisponível.
 - **Anomalias:** ondas de choque (aberração cromática + inversão temporária de controles por ~5,5 s), buracos negros (atração gravitacional + lente gravitacional do fundo + disco de acreção) e magnetares (pulsos periódicos desorientadores). A lente dobra estrelas, galáxias e nebulosas ao redor do horizonte, sem distorcer a sonda nem as relíquias à frente. Ajuste em `LENSING` (`src/constants.js`).
 - **Zonas e voz poética:** macro-zonas nomeadas proceduralmente, frases poéticas em português e trilha de fundo (arquivo CC ou pad generativo de fallback). Mute (`M`) e silêncio (`Q`) atuam no volume master, inclusive na trilha.
+- **Planetas:** um gigante ocre com duas luas em órbita lenta funciona como marco encontrável; mundos rochosos e oceânicos aparecem de longe em longe, sem anéis. A aproximação afasta a sonda com suavidade, sem prendê-la. Detalhes em `docs/sistemas/planetas.md`.
 
 ## Dados externos e ajustes
 
@@ -58,4 +59,16 @@ A trilha principal é **“Ultra Deep Field”**, de **Stellardrone**, do álbum
 - Arquivo no jogo: `public/audio/ultra-deep-field.mp3`
 
 A URL do asset respeita o `base: './'` do Vite, então funciona em `npm run dev` e no GitHub Pages.
+
+## Créditos de imagens planetárias
+
+Os mapas em `public/textures/planets/` vêm de fontes oficiais. O uso segue as diretrizes da NASA (material em geral sem copyright nos EUA, crédito obrigatório, sem sugerir endosso), a política de imagens do JPL (“Courtesy NASA/JPL-Caltech.”) e o domínio público dos dados USGS, com crédito ao USGS.
+
+- Júpiter: mapa cilíndrico Cassini PIA07782, NASA/JPL/Space Science Institute
+- Io: NASA/JPL/USGS
+- Calisto: USGS / NASA
+- Marte: NASA/JPL/USGS
+- Terra: NASA Blue Marble
+
+O conjunto atual soma cerca de 2,0 MB.
 
