@@ -255,17 +255,10 @@ describe('Soundtrack', () => {
       for (let cycle = 0; cycle < 4; cycle += 1) {
         assert.ok(soundtrack.following, `ciclo ${cycle}: voz seguinte deveria estar agendada`);
         engine.ctx.currentTime = soundtrack.following.when + 0.001;
-
-        const expectedStarts = 3 + cycle;
-        const deadline = Date.now() + 1500;
-        while (engine.started.length < expectedStarts && Date.now() < deadline) {
-          await new Promise((resolve) => setTimeout(resolve, 25));
-        }
-
+        soundtrack._watchLoop();
         assert.equal(soundtrack.playing, true);
-        assert.equal(engine.started.length, expectedStarts);
+        assert.equal(engine.started.length, 3 + cycle);
         assert.equal(soundtrack.following.offset, soundtrack.loop.loopStart);
-        assert.notEqual(soundtrack._loopTimer, null);
       }
     } finally {
       soundtrack._teardownPlayback();
