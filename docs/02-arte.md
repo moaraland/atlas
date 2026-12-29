@@ -18,7 +18,7 @@ Regra de ouro: **toda peça precisa ser reconhecida em preto e branco e em taman
 | **Relíquia Rara** | **Cristal octaédrico** sólido grande (`r=0.64`) engastado em **gaiola de 2 meridianos cruzados** (`r=0.92`). | `~1.9 u` | Losango facetado denso no centro + cruzamento de meridianos finos. |
 | **Relíquia Épica** | **Orbe central** (`r=0.46`) + **2 coroas orbitais assimétricas** (`r=0.84` / `0.99`) + **7 fragmentos orbitantes** em nuvem. | `~2.4 u` | Núcleo redondo rodeado de constelação viva de fragmentos (silhueta mais rica e espalhada). |
 | **Onda de Choque (`Shockwave`)** | **2 anéis toroidais volumétricos largos** (`baseRadius 4–8 u`) + núcleo icosaédrico instável/pontiagudo pulsante. | `8 – 16 u` | Anel duplo orgânico e trêmulo, muito maior que qualquer relíquia. |
-| **Magnetar** | Estrela central compacta (`r=1.55`) com **2 jatos polares cônicos longos** (`24 u` cada lado) + 3 arcos de campo magnético + casca esférica em pulso (`r` até `80 u`). | `~48 u` (eixo) | Cruz/fuso polar alongado e simétrico; inconfundível de longe. |
+| **Magnetar** | Estrela central compacta (`r=1.55`) com **2 jatos polares cônicos longos** (`24 u` cada lado) + 3 arcos de campo magnético + pulsos em anéis suaves e translúcidos (`r` até `80 u`). | `~48 u` (eixo) | Cruz/fuso polar alongado e simétrico; inconfundível de longe. |
 | **Buraco Negro (`BlackHole`)** | **Esfera negra absoluta** (`r=6 u`) com borda incandescente fina + **disco espiral inclinado** (`42 u`) + anel de lente gravitacional (`30 u`). | `~42 u` | Vacuidade negra cortada por disco luminoso (única massa puramente preta sobre o espaço). |
 
 > **Regra para assets opcionais (`public/models/*.glb`):** qualquer `.glb` externo normalizado pelo `AssetLoader` deve preservar a mesma família de silhueta (sonda = fuso/instrumento silencioso, nunca caça espacial; relíquias = artefatos astronômicos/cristalinos escalando complexidade de comum → rara → épica).
@@ -299,9 +299,9 @@ Todas as cores derivam da paleta base da Seção 1.2:
    - **Véus altos (`> X`):** manter algarismos romanos até `X` e, acima de `X`, exibir número arábico limpo (`véu 11`, `véu 12`) ou conversão romana válida até `XX` sem aumentar largura a ponto de empurrar a linha.
 2. **Inclusão discreta de `Tab — carta` (decisão `P-009 / 1A`):**
    - **`StartScreen` (`.start-controls`):** incluir `<span><b>tab</b> — carta</span>`, formando **8 itens equilibrados** (2 linhas de 4 em desktop `max-width: 40rem`):
-     `mouse — olhar` · `WASD — deriva` · `shift — impulso` · `E — comungar` · `tab — carta` · `C — coleção` · `Q — silêncio` · `M — som`.
+     `mouse — olhar` · `WASD — deriva` · `shift — impulso` · `E — escutar` · `tab — carta` · `C — coleção` · `Q — silêncio` · `M — som`.
    - **Ação principal única da `StartScreen`:** o clique em qualquer área (ou `Enter`/`Space` no container focável) inicia a deriva, sinalizado pelo pulso suave `'clique para começar'` — nenhum botão secundário compete com o início.
-   - **`Hud` (`.hud-legend`):** incluir `<span><b>tab</b> carta</span>` na mesma ordem lógica (`WASD deriva`, `shift impulso`, `E comungar`, `tab carta`, `C coleção`, `Q silêncio`, `M som`), preservando `white-space: nowrap` por item e `gap` limpo para nunca colidir com `.radar-wrap` nem comprimir `.hud-right` em `1280×720`.
+   - **`Hud` (`.hud-legend`):** incluir `<span><b>tab</b> carta</span>` na mesma ordem lógica (`WASD deriva`, `shift impulso`, `E escutar`, `tab carta`, `C coleção`, `Q silêncio`, `M som`), preservando `white-space: nowrap` por item e `gap` limpo para nunca colidir com `.radar-wrap` nem comprimir `.hud-right` em `1280×720`.
 3. **Encenação de frases (`PoeticText`):** manter posição única em `.poetic-text` (`bottom: 1.6rem`), sem caixa/borda atrás, respeitando a fila de prioridade e silêncio durante `disoriented` definida em `docs/21-roteiro.md` (Seção 5).
 
 ---

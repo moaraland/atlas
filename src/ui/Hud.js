@@ -11,7 +11,7 @@ export class Hud {
         <span class="hud-legend">
           <span><b>WASD</b> deriva</span>
           <span><b>shift</b> impulso</span>
-          <span><b>E</b> comungar</span>
+          <span><b>E</b> escutar</span>
           <span><b>tab</b> carta</span>
           <span><b>C</b> coleção</span>
           <span><b>Q</b> silêncio</span>

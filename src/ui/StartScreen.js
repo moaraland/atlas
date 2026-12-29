@@ -13,7 +13,7 @@ export class StartScreen {
         <span><b>mouse</b> — olhar</span>
         <span><b>WASD</b> — deriva</span>
         <span><b>shift</b> — impulso</span>
-        <span><b>E</b> — comungar</span>
+        <span><b>E</b> — escutar</span>
         <span><b>tab</b> — carta</span>
         <span><b>C</b> — coleção</span>
         <span><b>Q</b> — silêncio</span>
@@ -21,7 +21,7 @@ export class StartScreen {
       </div>
       <div class="start-loader hidden"></div>
       <div class="start-hint">clique para começar</div>
-      <div class="start-credit">trilha: “Ultra Deep Field” — Stellardrone · Light Years · CC BY</div>
+      <div class="start-credit">trilha: “Ultra Deep Field” — Stellardrone · Light Years · CC BY<br />mapas planetários: NASA / JPL-Caltech / USGS</div>
     `;
     root.appendChild(this.el);
     this.loaderEl = this.el.querySelector('.start-loader');

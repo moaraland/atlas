@@ -1,4 +1,5 @@
 import { getLightStageConfig } from '../core/VeilsAndLight.js';
+import { radarElevationCue } from './radarCues.js';
 
 const SIZE = 128;
 
@@ -78,7 +79,9 @@ export class Radar {
       items.push({
         x: c + Math.sin(bearing) * radarR,
         z: c - Math.cos(bearing) * radarR,
-        dist, bearing, radarR, dy, type: 'relic', data: relic,
+        dist, bearing, radarR, dy,
+        trueDist: Math.hypot(rx, dy, rz),
+        type: 'relic', data: relic,
       });
     }
 
@@ -225,13 +228,27 @@ export class Radar {
         ctx.fill();
         ctx.globalAlpha = 1;
 
-        if (item.dy !== undefined && Math.abs(item.dy) > 12) {
+        const cue = radarElevationCue(item.dy, { distance: item.trueDist });
+        if (cue.show) {
+          const tip = cue.dir > 0 ? -1 : 1;
+          const stem = 5 + cue.strength * 5;
+          const alpha = 0.45 + cue.strength * 0.5;
           ctx.beginPath();
-          ctx.moveTo(item.x, item.z + (item.dy > 0 ? 4 : -4));
-          ctx.lineTo(item.x, item.z + (item.dy > 0 ? 8 : -8));
-          ctx.strokeStyle = 'rgba(169, 191, 224, 0.2)';
-          ctx.lineWidth = 0.6;
+          ctx.moveTo(item.x, item.z + tip * 3.2);
+          ctx.lineTo(item.x, item.z + tip * stem);
+          ctx.strokeStyle = `rgba(232, 241, 255, ${alpha})`;
+          ctx.lineWidth = 1.15;
           ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(item.x, item.z + tip * (stem + 4.2));
+          ctx.lineTo(item.x - 3.1, item.z + tip * stem);
+          ctx.lineTo(item.x + 3.1, item.z + tip * stem);
+          ctx.closePath();
+          ctx.fillStyle = item.data.config.color;
+          ctx.globalAlpha = 0.55 + cue.strength * 0.4;
+          ctx.fill();
+          ctx.globalAlpha = 1;
         }
       } else {
         ctx.beginPath();

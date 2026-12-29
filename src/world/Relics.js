@@ -1,8 +1,17 @@
 import * as THREE from 'three';
-import { createRadialGlowTexture } from '../utils/ProceduralTextures.js';
-import { RARITY, PLAYER } from '../constants.js';
+import { createDiffractionTexture, createRadialGlowTexture } from '../utils/ProceduralTextures.js';
+import { RARITY, PLAYER, RELIC } from '../constants.js';
 import { pickWeighted, randRange, distToSegment } from '../utils/MathUtils.js';
 import { assetLoader } from '../assets/AssetLoader.js';
+import {
+  magnetPullDistance,
+  relicApproachFactor,
+  relicApproachWarmth,
+  relicBeaconWorldSize,
+  shouldCollectRelic,
+} from './relicLogic.js';
+
+const WARM_HALO = new THREE.Color('#ffe6b0');
 
 const NAME_A = [
   'Eco', 'Sussurro', 'Fragmento', 'Vestígio', 'Suspiro', 'Memória',
@@ -259,19 +268,37 @@ export class Relic {
 
     const haloMaterial = this._trackMat(
       new THREE.SpriteMaterial({
-        map: createRadialGlowTexture(1.6),
-        color: color.clone().multiplyScalar(1.15),
+        map: createRadialGlowTexture(1.35),
+        color: color.clone().multiplyScalar(1.28),
         transparent: true,
-        opacity: 0.5,
+        opacity: 0.58,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         fog: false,
       }),
     );
     this.halo = new THREE.Sprite(haloMaterial);
-    this.haloBaseScale = this.rarity === 'epica' ? 7.2 : this.rarity === 'raro' ? 5.6 : 4.5;
+    this.haloBaseScale = RELIC.haloBaseScale[this.rarity] ?? RELIC.haloBaseScale.comum;
     this.halo.scale.setScalar(this.haloBaseScale);
+    this.haloColor = color.clone().multiplyScalar(1.28);
     group.add(this.halo);
+
+    const diffractionMaterial = this._trackMat(
+      new THREE.SpriteMaterial({
+        map: createDiffractionTexture(),
+        color: color.clone().lerp(new THREE.Color('#fff6dc'), 0.28).multiplyScalar(1.2),
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+        rotation: rng() * Math.PI,
+      }),
+    );
+    this.diffraction = new THREE.Sprite(diffractionMaterial);
+    this.diffractionBaseScale = RELIC.diffractionScale[this.rarity] ?? RELIC.diffractionScale.comum;
+    this.diffraction.scale.set(this.diffractionBaseScale, this.diffractionBaseScale, 1);
+    group.add(this.diffraction);
 
     return group;
   }
@@ -283,6 +310,8 @@ export class Relic {
     playerPrevPosition,
     magnetRadius = PLAYER.magnetRadius,
     canCollect = true,
+    cameraPosition = playerPosition,
+    playerSpeedRatio = 0,
   ) {
     if (this.collected) return false;
 
@@ -308,25 +337,28 @@ export class Relic {
       }
     }
 
-    if (canCollect) {
-      const toPlayer = playerPosition.clone().sub(this.position);
-      const dist = toPlayer.length();
+    const toPlayer = playerPosition.clone().sub(this.position);
+    const dist = toPlayer.length();
 
+    if (canCollect) {
       const sweepDist = playerPrevPosition
         ? distToSegment(this.position, playerPrevPosition, playerPosition)
         : dist;
 
-      if (sweepDist < PLAYER.collectRadius) {
+      if (shouldCollectRelic(sweepDist, RELIC.collectRadius)) {
         this.collected = true;
         return true;
       }
 
-      if (dist < magnetRadius) {
-        const t = 1 - dist / magnetRadius;
-        const pull = t * t;
-        if (dist > 0.001) {
-          this.position.addScaledVector(toPlayer.normalize(), pull * PLAYER.magnetStrength * dt);
-        }
+      const pull = magnetPullDistance({
+        dist,
+        magnetRadius,
+        magnetStrength: RELIC.magnetStrength,
+        speedRatio: playerSpeedRatio,
+        dt,
+      });
+      if (pull > 0) {
+        this.position.addScaledVector(toPlayer.normalize(), pull);
       }
     }
 
@@ -334,9 +366,30 @@ export class Relic {
     this.object3D.position.copy(this.position);
     this.object3D.position.y += bob;
 
-    const pulse = 0.82 + 0.28 * Math.sin(elapsed * 1.4 + this.bobPhase);
-    this.halo.scale.setScalar(this.haloBaseScale * pulse);
-    this.halo.material.opacity = 0.36 + 0.22 * pulse;
+    const camDist = cameraPosition ? cameraPosition.distanceTo(this.object3D.position) : dist;
+    const approach = relicApproachFactor(dist);
+    const pulse = 0.86 + 0.22 * Math.sin(elapsed * 1.4 + this.bobPhase);
+    const haloSize = relicBeaconWorldSize({
+      distance: camDist,
+      baseScale: this.haloBaseScale * pulse,
+      approachFactor: approach,
+    });
+    const diffractionSize = relicBeaconWorldSize({
+      distance: camDist,
+      baseScale: this.diffractionBaseScale * (0.94 + 0.08 * pulse),
+      approachFactor: approach,
+    });
+
+    this.halo.scale.setScalar(haloSize);
+    this.halo.material.opacity = 0.4 + 0.16 * pulse + approach * 0.18;
+    this.halo.material.color.copy(this.haloColor).lerp(WARM_HALO, relicApproachWarmth(approach));
+
+    this.diffraction.scale.set(diffractionSize, diffractionSize, 1);
+    this.diffraction.material.opacity = 0.46 + 0.14 * pulse + approach * 0.16;
+    this.diffraction.material.rotation += dt * (0.12 + approach * 0.18);
+    this.diffraction.material.color
+      .copy(this.haloColor)
+      .lerp(WARM_HALO, relicApproachWarmth(approach) * 0.85);
 
     return false;
   }

@@ -1,12 +1,14 @@
 import * as THREE from 'three';
-import { createRadialGlowTexture } from '../utils/ProceduralTextures.js';
+import { createRadialGlowTexture, createSoftRingTexture } from '../utils/ProceduralTextures.js';
 import { createAccretionDiskMaterial, createEventHorizonMaterial } from './AccretionShader.js';
-import { RENDER } from '../constants.js';
+import { LANDMARK, RENDER } from '../constants.js';
+import { applyLandmarkFade } from './landmarkFade.js';
+import { deepSkyOffset } from './landmarkPlacement.js';
 
 // Cenário profundo: objetos interestelares distantes que acompanham a câmera
 // (buraco negro com disco turbulento, magnetar com jatos polares e cometas com cauda afilada).
 
-const SKY_RADIUS = 640;
+const SKY_RADIUS = LANDMARK.deepSky.radius;
 const COMET_RESPAWN_MARGIN = 1.05;
 const COMET_TAIL_POINTS = 32;
 
@@ -140,15 +142,15 @@ function buildMagnetar() {
   group.add(coreGlow);
   group.userData.core = coreGlow;
 
+  const ringMap = createSoftRingTexture();
   group.userData.pulses = [];
   for (let i = 0; i < 2; i++) {
-    const pulse = new THREE.Mesh(
-      new THREE.RingGeometry(0.88, 1.0, 64),
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color('#9fb8ff').multiplyScalar(1.25),
+    const pulse = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: ringMap,
+        color: new THREE.Color('#b7d0ff'),
         transparent: true,
         opacity: 0,
-        side: THREE.DoubleSide,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         fog: false,
@@ -225,16 +227,17 @@ export class DeepSky {
     this.group = new THREE.Group();
 
     this.blackHole = buildBlackHole();
-    this.blackHole.position
-      .copy(new THREE.Vector3(0.45, 0.18, -0.87).normalize())
-      .multiplyScalar(SKY_RADIUS * 0.92);
+    const bhOffset = deepSkyOffset('blackHole');
+    this.blackHole.position.set(bhOffset.x, bhOffset.y, bhOffset.z);
+    this.blackHole.userData.horizonRadius = 9.2;
+    this.blackHole.userData.lensRadius = 78;
     this.group.add(this.blackHole);
 
     this.magnetar = buildMagnetar();
-    this.magnetar.position
-      .copy(new THREE.Vector3(-0.7, 0.35, 0.55).normalize())
-      .multiplyScalar(SKY_RADIUS);
+    const magOffset = deepSkyOffset('magnetar');
+    this.magnetar.position.set(magOffset.x, magOffset.y, magOffset.z);
     this.group.add(this.magnetar);
+    this.skyFade = { blackHole: 1, magnetar: 1 };
 
     this.comets = [];
     for (let i = 0; i < 3; i++) {
@@ -260,6 +263,11 @@ export class DeepSky {
     const radial = comet.pos.clone().normalize();
     comet.dir.crossVectors(radial, randomUnitVector()).normalize();
     comet.speed = 5 + Math.random() * 7;
+  }
+
+  setSkyLandmarkFade({ blackHole = 1, magnetar = 1 } = {}) {
+    this.skyFade.blackHole = blackHole;
+    this.skyFade.magnetar = magnetar;
   }
 
   applyExternalNoiseTexture(tex) {
@@ -300,9 +308,8 @@ export class DeepSky {
     this.magnetar.userData.jetAxis.rotation.y = elapsed * 0.32;
     for (const pulse of this.magnetar.userData.pulses) {
       const t = (elapsed * 0.14 + pulse.phase) % 1;
-      pulse.mesh.scale.setScalar(3.5 + t * 28);
-      pulse.mesh.lookAt(cameraPosition);
-      pulse.mesh.material.opacity = 0.34 * (1 - t) * (1 - t);
+      pulse.mesh.scale.setScalar(4.2 + t * 26);
+      pulse.mesh.material.opacity = 0.18 * (1 - t) * (1 - t);
     }
 
     // Cometas com cauda afilada
@@ -320,5 +327,8 @@ export class DeepSky {
       }
       tailAttr.needsUpdate = true;
     }
+
+    applyLandmarkFade(this.blackHole, this.skyFade.blackHole);
+    applyLandmarkFade(this.magnetar, this.skyFade.magnetar);
   }
 }

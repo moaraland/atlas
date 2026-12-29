@@ -2,9 +2,13 @@
 
 const CHIME_BASE_HZ = { comum: 660, raro: 880, epica: 1174 };
 
+const APPROACH_HZ = { comum: 196, raro: 246.94, epica: 293.66 };
+
 export class Sfx {
   constructor(engine, bus) {
     this.engine = engine;
+    this._approach = null;
+    this._approachTarget = 0;
 
     bus.on('relic-collected', (relic) => this.chime(relic.rarity));
     bus.on('disoriented-start', () => this.shockImpact());
@@ -14,6 +18,63 @@ export class Sfx {
 
   _ready() {
     return Boolean(this.engine.ctx && this.engine.ctx.state === 'running' && !this.engine.muted);
+  }
+
+  setRelicApproach(intensity, rarity = 'comum') {
+    this._approachTarget = Math.max(0, Math.min(1, intensity || 0));
+    this._approachRarity = rarity;
+    if (!this._ready()) {
+      this._silenceApproach();
+      return;
+    }
+    this._ensureApproachVoice();
+    const ctx = this.engine.ctx;
+    const now = ctx.currentTime;
+    const voice = this._approach;
+    const root = APPROACH_HZ[rarity] ?? APPROACH_HZ.comum;
+    voice.oscA.frequency.setTargetAtTime(root * (1 + this._approachTarget * 0.08), now, 0.22);
+    voice.oscB.frequency.setTargetAtTime(root * 1.5 * (1 + this._approachTarget * 0.05), now, 0.22);
+    voice.oscC.frequency.setTargetAtTime(root * 2, now, 0.3);
+    const peak = this._approachTarget <= 0.02 ? 0 : 0.01 + this._approachTarget * 0.038;
+    voice.gain.gain.setTargetAtTime(peak, now, 0.2);
+    voice.harmGain.gain.setTargetAtTime(peak * this._approachTarget * 0.55, now, 0.24);
+  }
+
+  _ensureApproachVoice() {
+    if (this._approach) return;
+    const ctx = this.engine.ctx;
+    const oscA = ctx.createOscillator();
+    const oscB = ctx.createOscillator();
+    const oscC = ctx.createOscillator();
+    oscA.type = 'sine';
+    oscB.type = 'sine';
+    oscC.type = 'sine';
+    oscA.frequency.value = APPROACH_HZ.comum;
+    oscB.frequency.value = APPROACH_HZ.comum * 1.5;
+    oscC.frequency.value = APPROACH_HZ.comum * 2;
+
+    const gain = ctx.createGain();
+    const harmGain = ctx.createGain();
+    gain.gain.value = 0;
+    harmGain.gain.value = 0;
+    oscA.connect(gain);
+    oscB.connect(gain);
+    oscC.connect(harmGain);
+    gain.connect(this.engine.master);
+    gain.connect(this.engine.reverb);
+    harmGain.connect(this.engine.master);
+    harmGain.connect(this.engine.reverb);
+    oscA.start();
+    oscB.start();
+    oscC.start();
+    this._approach = { oscA, oscB, oscC, gain, harmGain };
+  }
+
+  _silenceApproach() {
+    if (!this._approach || !this.engine.ctx) return;
+    const now = this.engine.ctx.currentTime;
+    this._approach.gain.gain.setTargetAtTime(0, now, 0.12);
+    this._approach.harmGain.gain.setTargetAtTime(0, now, 0.12);
   }
 
   // Sino suave de coleta: dois parciais em quinta, decaimento longo no reverb.

@@ -48,3 +48,11 @@ Usadas automaticamente nas relíquias procedurais caso você não use modelos `.
 - **Fonte:** [Bandcamp — Light Years](https://stellardrone.bandcamp.com/album/light-years) · [Internet Archive](https://archive.org/details/Stellardrone-LightYears)
 
 O jogo resolve o arquivo com o `base` relativo do Vite (`./audio/ultra-deep-field.mp3`), válido em `npm run dev` e no GitHub Pages. Se o MP3 estiver ausente ou falhar ao decodificar, o `AmbientPad` procedural entra automaticamente e não toca junto com a trilha em arquivo. Mute (`M`), silêncio (`Q`) e o volume master continuam valendo porque a faixa passa pelo mesmo `AudioEngine`.
+
+### 6. Mapas planetários (NASA / JPL / USGS)
+Arquivos em `public/textures/planets/`, carregados por `src/world/PlanetaryBodies.js`:
+- `jupiter.jpg` — Cassini PIA07782 (3601×1801)
+- `io.jpg`, `callisto.jpg` — luas de Júpiter
+- `mars.jpg`, `earth.jpg` — mundos errantes
+
+Crédito: NASA / JPL-Caltech / USGS. Não sugerir endosso. Termos: [NASA Images and Media](https://www.nasa.gov/nasa-brand-center/images-and-media/), [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/), [USGS Copyrights and Credits](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits).
