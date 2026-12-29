@@ -229,6 +229,8 @@ export class DeepSky {
     this.blackHole = buildBlackHole();
     const bhOffset = deepSkyOffset('blackHole');
     this.blackHole.position.set(bhOffset.x, bhOffset.y, bhOffset.z);
+    this.blackHole.userData.horizonRadius = 9.2;
+    this.blackHole.userData.lensRadius = 78;
     this.group.add(this.blackHole);
 
     this.magnetar = buildMagnetar();

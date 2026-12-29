@@ -116,6 +116,25 @@ export const RENDER = {
   bloomThreshold: 0.85,
 };
 
+// Lente gravitacional em espaço de tela — números artísticos, leves em iGPU.
+// O raio da lente segue o disco visível, para o anel aparecer fora da acreção.
+export const LENSING = {
+  maxLenses: 4,
+  foregroundLayer: 1,
+  blackHoleLayer: 2,
+  chunkHorizon: 6.0,
+  deepSkyHorizon: 9.2,
+  chunkLensRadius: 26,
+  deepSkyLensRadius: 78,
+  chunkDiskRadius: 21,
+  deepSkyDiskRadius: 36,
+  einsteinMul: 1.06,
+  influenceMul: 4.8,
+  minEinsteinUv: 0.03,
+  maxEinsteinUv: 0.7,
+  depthSoftness: 1.35,
+};
+
 export const DISORIENT = {
   duration: 5.5,
   aberrationPeak: 1.0,

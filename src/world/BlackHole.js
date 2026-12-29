@@ -13,6 +13,8 @@ export class BlackHole {
     const seedJitter = rng();
     const vis = mulberry32(Math.floor(seedJitter * 0xffffffff) ^ 0x9e3779b9);
     this.visualScale = 0.78 + vis() * 0.58;
+    this.horizonRadius = 6.0 * this.visualScale;
+    this.lensRadius = 26 * this.visualScale;
     this.diskTilt = Math.PI / (2.25 + vis() * 0.7);
     this.diskSpin = (seedJitter - 0.5) * 1.35;
     this.glowHue = vis();

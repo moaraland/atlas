@@ -34,7 +34,7 @@ Abra http://localhost:5173/ e clique (ou pressione `Enter`/`Space`) para começa
 - **Véus (I → V + ciclo VI+):** conforme a distância de deriva acumula, o cosmos transita suavemente (~10 s) em paleta, névoa, iluminação 3-pontos, bloom, harmonia musical (`AmbientPad`, quando o fallback procedural está ativo) e perfil dos novos chunks (pesos de raridade, nebulosas e chances de anomalias com tetos seguros no Véu V e ciclo harmônico em VI+).
 - **Luz (`✦`, Estágios 0 → 4):** relíquias (`comum = 8 ✦`, `raro = 22 ✦`, `épica = 60 ✦`) despertam a sonda sem gasto nem loja, ampliando alcance do radar, `E` escutar, Carta Estelar (`Tab`), atração magnética e presença visual (halo, luz local, trilha e destaque sutil na Carta a partir do Estágio 3). Relíquias coletadas não reaparecem ao revisitar chunks na mesma sessão.
 - **Diário local (`localStorage`):** cada nova visita começa fresca no **Véu I / Estágio 0**, enquanto o painel `C` guarda coleção, descobertas e o véu mais distante entre sessões — com botão discreto para limpar memória e fallback silencioso em memória caso `localStorage` esteja indisponível.
-- **Anomalias:** ondas de choque (aberração cromática + inversão temporária de controles por ~5,5 s), buracos negros (atração gravitacional + lente/disco de acreção) e magnetares (pulsos periódicos desorientadores).
+- **Anomalias:** ondas de choque (aberração cromática + inversão temporária de controles por ~5,5 s), buracos negros (atração gravitacional + lente gravitacional do fundo + disco de acreção) e magnetares (pulsos periódicos desorientadores). A lente dobra estrelas, galáxias e nebulosas ao redor do horizonte, sem distorcer a sonda nem as relíquias à frente. Ajuste em `LENSING` (`src/constants.js`).
 - **Zonas e voz poética:** macro-zonas nomeadas proceduralmente, frases poéticas em português e trilha de fundo (arquivo CC ou pad generativo de fallback). Mute (`M`) e silêncio (`Q`) atuam no volume master, inclusive na trilha.
 - **Planetas:** um gigante ocre com duas luas em órbita lenta funciona como marco encontrável; mundos rochosos e oceânicos aparecem de longe em longe, sem anéis. A aproximação afasta a sonda com suavidade, sem prendê-la. Detalhes em `docs/sistemas/planetas.md`.
 
@@ -42,7 +42,7 @@ Abra http://localhost:5173/ e clique (ou pressione `Enter`/`Space`) para começa
 
 Os parâmetros de jogo, paletas e textos ficam fora da lógica:
 
-- `src/constants.js` — paleta base, mundo, sonda, câmera, render e áudio.
+- `src/constants.js` — paleta base, mundo, sonda, câmera, render, lente gravitacional e áudio.
 - `src/data/veils.js` — limiares, perfis visuais/sonoros, raridades, anomalias e tetos dos Véus I–V e ciclo VI+.
 - `src/data/lightStages.js` — limiares, alcances, evolução visual da sonda, pulso de despertar e atenuação em `Q`.
 - `src/data/poeticPhrases.js` — frases poéticas e textos breves do diário.
