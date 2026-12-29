@@ -8,6 +8,8 @@ export class BlackHole {
     this.pullRadius = 120;
     this.pullStrength = 18;
     this.dangerRadius = 25;
+    this.horizonRadius = 6.0;
+    this.lensRadius = 26;
 
     this.object3D = this._buildVisual(rng);
     this.object3D.position.copy(this.position);

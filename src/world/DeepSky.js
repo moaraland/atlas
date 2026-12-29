@@ -228,6 +228,8 @@ export class DeepSky {
     this.blackHole.position
       .copy(new THREE.Vector3(0.45, 0.18, -0.87).normalize())
       .multiplyScalar(SKY_RADIUS * 0.92);
+    this.blackHole.userData.horizonRadius = 9.2;
+    this.blackHole.userData.lensRadius = 78;
     this.group.add(this.blackHole);
 
     this.magnetar = buildMagnetar();

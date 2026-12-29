@@ -14,6 +14,11 @@ import { InputManager, requestPointerLockSafe } from './core/InputManager.js';
 import { PlayerController } from './player/PlayerController.js';
 import { PlayerTrail } from './player/PlayerTrail.js';
 import { PostFX } from './fx/PostFX.js';
+import {
+  collectBlackHoleLenses,
+  markBlackHoleObject,
+  markForegroundObject,
+} from './fx/gravitationalLensing.js';
 import { EventBus } from './core/EventBus.js';
 import { GameState } from './core/GameState.js';
 import { JournalStorage } from './core/JournalStorage.js';
@@ -76,6 +81,8 @@ syncSkyVeil(1);
 const input = new InputManager(canvas, bus);
 const player = new PlayerController(scene, camera, input, bus);
 const trail = new PlayerTrail(scene, bus);
+markForegroundObject(player.rig, false);
+markForegroundObject(trail.mesh, false);
 const postFX = new PostFX(renderer, scene, camera);
 const atmosphere = new VeilAtmosphere({ scene, hemiLight, keyLight, rimLight, postFX, bus });
 const chunkManager = new ChunkManager(scene, bus);
@@ -258,6 +265,30 @@ function animate() {
   passingComets.update(dt, elapsed, player.position);
   if (pillars?.object3D.visible) pillars.update(elapsed, camera.position);
 
+  const lenses = collectBlackHoleLenses({
+    camera,
+    deepSky,
+    chunkBlackHoles: chunkManager.getActiveBlackHoles(),
+  });
+  const lensingActive = postFX.lensingEnabled && lenses.length > 0;
+  markForegroundObject(player.rig, lensingActive);
+  markForegroundObject(trail.mesh, lensingActive);
+  const relicsForLens = chunkManager.getActiveRelics();
+  for (const relic of relicsForLens) {
+    const relicDist = relic.position.distanceTo(camera.position);
+    const inFront = lenses.every((lens) => relicDist < lens.distance - lens.horizonRadius);
+    // Relíquia à frente sai do passe de lente para não virar fantasma no anel.
+    markForegroundObject(relic.object3D, lensingActive && inFront);
+  }
+  for (const burst of relicCaptureFx.bursts) {
+    markForegroundObject(burst.group, lensingActive);
+  }
+  markBlackHoleObject(deepSky.blackHole, lensingActive);
+  for (const bh of chunkManager.getActiveBlackHoles()) {
+    markBlackHoleObject(bh.object3D, lensingActive);
+  }
+  postFX.setLenses(lenses);
+
   postFX.render(dt, elapsed);
 }
 
@@ -282,12 +313,48 @@ window.__deriva = {
   starChart,
   radar,
   postFX,
+  camera,
+  scene,
+  deepSky,
   assetLoader,
   spiralGalaxies,
   passingComets,
   cosmicBackdrop,
   get pillars() {
     return pillars;
+  },
+  lookAtDeepSkyBlackHole() {
+    const world = deepSky.blackHole.getWorldPosition(new THREE.Vector3());
+    const dir = world.sub(camera.position).normalize();
+    const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
+    const euler = new THREE.Euler().setFromQuaternion(quat, 'YXZ');
+    input.yaw = euler.y;
+    input.pitch = euler.x;
+    player.prevYaw = input.yaw;
+    return 'olhando o buraco negro distante';
+  },
+  goToNearestBlackHole(distance = 48) {
+    const holes = chunkManager.getActiveBlackHoles();
+    if (holes.length === 0) return 'nenhum buraco negro de chunk ativo';
+    let nearest = holes[0];
+    let best = Infinity;
+    for (const bh of holes) {
+      const d = bh.position.distanceTo(player.position);
+      if (d < best) {
+        best = d;
+        nearest = bh;
+      }
+    }
+    const offset = player.position.clone().sub(nearest.position);
+    if (offset.lengthSq() < 1e-4) offset.set(0, 0, 1);
+    offset.normalize().multiplyScalar(distance);
+    player.position.copy(nearest.position).add(offset);
+    player.prevPosition.copy(player.position);
+    return `perto do buraco negro (dist era ${best.toFixed(1)})`;
+  },
+  setLensingEnabled(enabled) {
+    postFX.setLensingEnabled(enabled);
+    return enabled ? 'lente ligada' : 'lente desligada';
   },
   lookAtDeepSkyMagnetar() {
     const dir = deepSky.magnetar.position.clone().normalize();
