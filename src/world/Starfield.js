@@ -3,6 +3,7 @@ import { createRadialGlowTexture } from '../utils/ProceduralTextures.js';
 import { RENDER } from '../constants.js';
 import { mulberry32 } from '../core/Rng.js';
 import { assetLoader } from '../assets/AssetLoader.js';
+import { REDSHIFT_COLORS, REDSHIFT_FIELD } from '../data/galaxyCatalog.js';
 
 const STAR_VERTEX = /* glsl */ `
   attribute float aSize;
@@ -138,6 +139,72 @@ function buildStarLayer(count, radius, size, hdrBoost, rng, starMap) {
   return new THREE.Points(geometry, material);
 }
 
+const REDSHIFT_VERTEX = /* glsl */ `
+  attribute float aSize;
+  attribute vec3 aColor;
+  uniform float uPixelRatio;
+  uniform float uPointScale;
+  varying vec3 vColor;
+  void main() {
+    vColor = aColor;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = aSize * uPixelRatio * (uPointScale / max(1.0, -mvPosition.z));
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const REDSHIFT_FRAGMENT = /* glsl */ `
+  uniform sampler2D uMap;
+  varying vec3 vColor;
+  void main() {
+    vec4 tex = texture2D(uMap, gl_PointCoord);
+    gl_FragColor = vec4(vColor, tex.a);
+  }
+`;
+
+function buildRedshiftLayer(count, radius, rng, starMap) {
+  const positions = new Float32Array(count * 3);
+  const sizes = new Float32Array(count);
+  const colors = new Float32Array(count * 3);
+
+  for (let i = 0; i < count; i++) {
+    const dir = new THREE.Vector3(rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1).normalize();
+    const r = radius * (0.92 + 0.08 * rng());
+    positions[i * 3] = dir.x * r;
+    positions[i * 3 + 1] = dir.y * r;
+    positions[i * 3 + 2] = dir.z * r;
+    sizes[i] = REDSHIFT_FIELD.sizeMin + rng() * (REDSHIFT_FIELD.sizeMax - REDSHIFT_FIELD.sizeMin);
+
+    const hex = REDSHIFT_COLORS[Math.floor(rng() * REDSHIFT_COLORS.length)];
+    const base = new THREE.Color(hex);
+    const intensity = 1.05 + Math.pow(rng(), 1.2) * 0.55;
+    colors[i * 3] = base.r * intensity;
+    colors[i * 3 + 1] = base.g * intensity;
+    colors[i * 3 + 2] = base.b * intensity;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, RENDER.maxPixelRatio) },
+      uPointScale: { value: REDSHIFT_FIELD.pointScale },
+      uMap: { value: starMap },
+    },
+    vertexShader: REDSHIFT_VERTEX,
+    fragmentShader: REDSHIFT_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+
+  return new THREE.Points(geometry, material);
+}
+
 function buildSpaceDust(count, boxSize, rng, map) {
   const positions = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
@@ -193,11 +260,13 @@ export class Starfield {
     this.group = new THREE.Group();
     const rng = mulberry32(seed);
     const fallbackGlow = createRadialGlowTexture(2.3);
+    const redshiftGlow = createRadialGlowTexture(2.15);
     const starTex = assetLoader.getFxTexture('starFlare') || fallbackGlow;
 
     this.layers = [
       buildStarLayer(1800, 950, 2.0, 0.72, rng, fallbackGlow),
       buildStarLayer(550, 650, 3.1, 1.35, rng, starTex),
+      buildRedshiftLayer(REDSHIFT_FIELD.count, REDSHIFT_FIELD.radius, rng, redshiftGlow),
     ];
     this.layers.forEach((l) => this.group.add(l));
     scene.add(this.group);
@@ -223,7 +292,7 @@ export class Starfield {
   update(cameraPosition, elapsed, playerPosition = cameraPosition, speedRatio = 0) {
     this.group.position.copy(cameraPosition);
     this.layers.forEach((l) => {
-      l.material.uniforms.uTime.value = elapsed;
+      if (l.material.uniforms.uTime) l.material.uniforms.uTime.value = elapsed;
     });
     this.dust.material.uniforms.uCameraPos.value.copy(cameraPosition);
     this.dust.material.uniforms.uPlayerPos.value.copy(playerPosition);
