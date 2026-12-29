@@ -4,70 +4,16 @@ import { mulberry32 } from '../core/Rng.js';
 import { RENDER } from '../constants.js';
 import { assetLoader } from '../assets/AssetLoader.js';
 import { getSkyProfile } from '../data/skyProfiles.js';
+import {
+  GALAXY_CLUSTER,
+  LARGE_GALAXIES,
+  typeIndex,
+} from '../data/galaxyCatalog.js';
+import { GALAXY_DISC_FRAGMENT, GALAXY_DISC_VERTEX } from './galaxyShaders.js';
 
-// Galáxias espirais intergalácticas no fundo profundo (4 variações de cor,
-// inclinação, braços e escala), combinando shader espiral logarítmico leve
-// com estrelas embutidas num único BufferGeometry e paralaxe sutil por setor.
-
-const DISC_VERTEX = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const DISC_FRAGMENT = /* glsl */ `
-  uniform sampler2D uNoise;
-  uniform vec3 uCoreColor;
-  uniform vec3 uArmColor;
-  uniform vec3 uOuterColor;
-  uniform float uArms;
-  uniform float uTwist;
-  uniform float uOpacity;
-  uniform float uTime;
-  varying vec2 vUv;
-
-  void main() {
-    vec2 p = (vUv - 0.5) * 2.0;
-    float r = length(p);
-    if (r > 1.0) discard;
-
-    float theta = atan(p.y, p.x) - uTime * 0.003;
-
-    // Bulbo galáctico central quente e concentrado
-    float bulge = exp(-r * 6.2);
-
-    // Ondas de densidade em espiral logarítmica + perturbação FBM orgânica
-    float logR = log(max(0.035, r));
-    vec2 nUv1 = p * 0.42 + 0.5;
-    vec2 nUv2 = vec2(fract(theta / 6.2831853 + r * 0.6), r * 0.85);
-    float fbmA = texture2D(uNoise, nUv1).r;
-    float fbmB = texture2D(uNoise, nUv2).g;
-
-    float phase = theta * uArms - logR * uTwist + (fbmA - 0.5) * 2.1;
-    float armWave = pow(max(0.0001, 0.5 + 0.5 * cos(phase)), 2.6);
-    // Segundo harmônico sutil para ramificações secundárias
-    float spurWave = pow(max(0.0001, 0.5 + 0.5 * cos(phase * 2.0 + 1.1)), 3.4) * 0.35;
-
-    // Faixas de poeira escura sutil acompanhando a borda interna dos braços
-    float dustLane = smoothstep(0.25, 0.78, fbmB) * (0.7 + 0.3 * sin(phase - 0.8));
-
-    float discEnvelope = smoothstep(0.02, 0.18, r) * pow(max(0.0001, 1.0 - r), 1.55);
-    float armDensity = (armWave + spurWave) * discEnvelope * (0.45 + 0.75 * dustLane);
-
-    vec3 armCol = mix(uArmColor, uOuterColor, smoothstep(0.2, 0.88, r));
-    vec3 col = armCol * armDensity * 1.15 + uCoreColor * bulge * 1.55;
-
-    // Halo difuso suave unindo os braços
-    float softHalo = exp(-r * 3.1) * 0.22 * (0.65 + 0.35 * fbmA);
-    col += mix(uCoreColor, uArmColor, 0.6) * softHalo;
-
-    float alpha = clamp((bulge * 0.95 + armDensity * 0.85 + softHalo) * uOpacity, 0.0, 1.0);
-    if (alpha < 0.003) discard;
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
+// Galáxias grandes do fundo profundo: elípticas, lenticulares, irregulares e
+// espirais variadas, mais um aglomerado com membros distintos. Shader de
+// morfologia + estrelas embutidas, paralaxe sutil por setor.
 
 const KNOT_VERTEX = /* glsl */ `
   attribute float aSize;
@@ -87,182 +33,189 @@ const KNOT_FRAGMENT = /* glsl */ `
   varying vec3 vColor;
   void main() {
     vec4 tex = texture2D(uMap, gl_PointCoord);
-    gl_FragColor = vec4(vColor, tex.a * 0.78);
+    gl_FragColor = vec4(vColor, tex.a * 0.72);
   }
 `;
 
-const GALAXY_SPECS = [
-  {
-    // 1. Espiral grand-design Âmbar -> Safira
-    dir: new THREE.Vector3(-0.62, 0.38, -0.68),
-    distance: 840,
-    radius: 145,
-    arms: 2.0,
-    twist: 4.3,
-    tiltX: 0.98,
-    tiltY: 0.42,
-    tiltZ: -0.35,
-    coreColor: '#ffe3b3',
-    armColor: '#6da6ff',
-    outerColor: '#6f52c9',
-    opacity: 0.62,
-    starCount: 280,
-  },
-  {
-    // 2. Espiral quase de perfil (edge-on) Ciano-Pérola
-    dir: new THREE.Vector3(0.78, -0.24, -0.58),
-    distance: 900,
-    radius: 130,
-    arms: 2.0,
-    twist: 3.8,
-    tiltX: 1.34,
-    tiltY: -0.55,
-    tiltZ: 0.62,
-    coreColor: '#fff0d6',
-    armColor: '#5bc4e0',
-    outerColor: '#3c68b8',
-    opacity: 0.56,
-    starCount: 210,
-  },
-  {
-    // 3. Espiral multi-braços Violeta Profundo -> Prata Azulada
-    dir: new THREE.Vector3(0.22, 0.66, 0.72),
-    distance: 880,
-    radius: 115,
-    arms: 3.0,
-    twist: 4.8,
-    tiltX: 0.72,
-    tiltY: 1.05,
-    tiltZ: 0.25,
-    coreColor: '#f0dcff',
-    armColor: '#9b7bff',
-    outerColor: '#4868bd',
-    opacity: 0.5,
-    starCount: 220,
-  },
-  {
-    // 4. Galáxia distante compacta Ouro Pálido -> Índigo
-    dir: new THREE.Vector3(-0.44, -0.58, 0.68),
-    distance: 940,
-    radius: 92,
-    arms: 2.0,
-    twist: 3.4,
-    tiltX: 1.08,
-    tiltY: -0.88,
-    tiltZ: -0.5,
-    coreColor: '#ffd4a6',
-    armColor: '#7b9ee0',
-    outerColor: '#56479e',
-    opacity: 0.46,
-    starCount: 170,
-  },
-];
+function makeDiscMaterial(spec, noiseTex) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uNoise: { value: noiseTex },
+      uCoreColor: { value: new THREE.Color(spec.coreColor) },
+      uArmColor: { value: new THREE.Color(spec.armColor) },
+      uOuterColor: { value: new THREE.Color(spec.outerColor) },
+      uType: { value: typeIndex(spec.type) },
+      uArms: { value: spec.arms ?? 2 },
+      uTwist: { value: spec.twist ?? 3.6 },
+      uBar: { value: spec.bar ?? 0 },
+      uAxisRatio: { value: spec.axisRatio ?? 0.75 },
+      uDust: { value: spec.dust ?? 0.35 },
+      uSeed: { value: spec.seed ?? 0.2 },
+      uOpacity: { value: spec.opacity },
+      uTime: { value: 0 },
+    },
+    vertexShader: GALAXY_DISC_VERTEX,
+    fragmentShader: GALAXY_DISC_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+}
+
+function placeStars(spec, center, quat, rng, starPositions, starSizes, starColors, cursor) {
+  const coreCol = new THREE.Color(spec.coreColor);
+  const armCol = new THREE.Color(spec.armColor);
+  const outerCol = new THREE.Color(spec.outerColor);
+  const tmpVec = new THREE.Vector3();
+  const count = spec.starCount ?? 0;
+  const arms = Math.max(1, spec.arms ?? 2);
+
+  for (let i = 0; i < count; i++) {
+    const u = Math.pow(rng(), 1.35);
+    const rNorm = 0.04 + u * 0.88;
+    let lx;
+    let ly;
+    let lz = (rng() - 0.5) * spec.radius * 0.055 * (1.2 - rNorm);
+
+    if (spec.type === 'elliptical') {
+      const theta = rng() * Math.PI * 2;
+      const rr = Math.pow(rng(), 0.55) * 0.92;
+      lx = Math.cos(theta) * rr * spec.radius;
+      ly = Math.sin(theta) * rr * spec.radius * (spec.axisRatio ?? 0.7);
+      lz = (rng() - 0.5) * spec.radius * 0.18;
+    } else if (spec.type === 'lenticular') {
+      const theta = rng() * Math.PI * 2;
+      const rr = Math.pow(rng(), 0.7);
+      lx = Math.cos(theta) * rr * spec.radius;
+      ly = Math.sin(theta) * rr * spec.radius * (spec.axisRatio ?? 0.22);
+      lz = (rng() - 0.5) * spec.radius * 0.04;
+    } else if (spec.type === 'irregular') {
+      const clumps = [
+        [-0.18, 0.12],
+        [0.22, -0.08],
+        [0.04, 0.26],
+        [-0.28, -0.2],
+        [0.3, 0.18],
+      ];
+      const c = clumps[Math.floor(rng() * clumps.length)];
+      lx = (c[0] + (rng() - 0.5) * 0.28) * spec.radius;
+      ly = (c[1] + (rng() - 0.5) * 0.28) * spec.radius;
+      lz = (rng() - 0.5) * spec.radius * 0.12;
+    } else {
+      const armIndex = Math.floor(rng() * arms);
+      const armBaseAngle = (armIndex / arms) * Math.PI * 2;
+      const spread = (rng() - 0.5) * (0.42 + rNorm * 0.45);
+      const twist = spec.twist ?? 3.6;
+      const theta = armBaseAngle + (Math.log(max001(rNorm)) * twist) / arms + spread;
+      lx = Math.cos(theta) * rNorm * spec.radius;
+      ly = Math.sin(theta) * rNorm * spec.radius;
+    }
+
+    tmpVec.set(lx, ly, lz).applyQuaternion(quat).add(center);
+
+    const idx3 = cursor * 3;
+    starPositions[idx3] = tmpVec.x;
+    starPositions[idx3 + 1] = tmpVec.y;
+    starPositions[idx3 + 2] = tmpVec.z;
+    starSizes[cursor] = (1.0 + rng() * 1.7) * (1.1 - rNorm * 0.35);
+
+    const c = rNorm < 0.25
+      ? coreCol.clone().lerp(armCol, rNorm / 0.25)
+      : armCol.clone().lerp(outerCol, (rNorm - 0.25) / 0.75);
+    const boost = 0.55 + rng() * 0.55;
+    starColors[idx3] = c.r * boost;
+    starColors[idx3 + 1] = c.g * boost;
+    starColors[idx3 + 2] = c.b * boost;
+    cursor++;
+  }
+  return cursor;
+}
 
 export class SpiralGalaxies {
   constructor(scene, seed = 108) {
     this.scene = scene;
     this.group = new THREE.Group();
     this.materials = [];
-    this.baseOpacities = GALAXY_SPECS.map((spec) => spec.opacity);
+    this.lookTargets = [];
     this.sharedPlane = new THREE.PlaneGeometry(2, 2);
 
     const rng = mulberry32(seed);
     const noiseTex = assetLoader.getFxTexture('noiseFbm') || createFbmNoiseTexture(256);
     const glowTex = createRadialGlowTexture(2.3);
 
-    const totalStars = GALAXY_SPECS.reduce((acc, g) => acc + g.starCount, 0);
+    const clusterSpecs = this._buildClusterSpecs(rng);
+    const allSpecs = [...LARGE_GALAXIES, ...clusterSpecs];
+    this.baseOpacities = allSpecs.map((spec) => spec.opacity);
+
+    const totalStars = allSpecs.reduce((acc, g) => acc + (g.starCount ?? 0), 0);
     const starPositions = new Float32Array(totalStars * 3);
     const starSizes = new Float32Array(totalStars);
     const starColors = new Float32Array(totalStars * 3);
     let starCursor = 0;
 
-    const tmpVec = new THREE.Vector3();
-
-    for (const spec of GALAXY_SPECS) {
-      const mat = new THREE.ShaderMaterial({
-        uniforms: {
-          uNoise: { value: noiseTex },
-          uCoreColor: { value: new THREE.Color(spec.coreColor) },
-          uArmColor: { value: new THREE.Color(spec.armColor) },
-          uOuterColor: { value: new THREE.Color(spec.outerColor) },
-          uArms: { value: spec.arms },
-          uTwist: { value: spec.twist },
-          uOpacity: { value: spec.opacity },
-          uTime: { value: 0 },
-        },
-        vertexShader: DISC_VERTEX,
-        fragmentShader: DISC_FRAGMENT,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        fog: false,
-      });
+    for (const spec of allSpecs) {
+      const mat = makeDiscMaterial(spec, noiseTex);
       this.materials.push(mat);
 
-      const center = spec.dir.clone().normalize().multiplyScalar(spec.distance);
-      const euler = new THREE.Euler(spec.tiltX, spec.tiltY, spec.tiltZ, 'XYZ');
-      const quat = new THREE.Quaternion().setFromEuler(euler);
+      const dir = spec.dir.clone
+        ? spec.dir.clone().normalize()
+        : new THREE.Vector3(spec.dir[0], spec.dir[1], spec.dir[2]).normalize();
+      const center = dir.multiplyScalar(spec.distance);
+      // Cartão voltado à origem: a silhueta fica legível; o shader desenha perfil, braços e bojo.
+      const facing = new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0, 0, 1),
+        center.clone().negate().normalize(),
+      );
+      const edgeOn = (spec.axisRatio ?? 0.75) <= 0.24;
+      const tilt = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(edgeOn ? spec.tiltX * 0.42 : spec.tiltX * 0.28, spec.tiltY * 0.18, spec.tiltZ, 'XYZ'),
+      );
+      const quat = facing.multiply(tilt);
 
       const mesh = new THREE.Mesh(this.sharedPlane, mat);
       mesh.position.copy(center);
       mesh.quaternion.copy(quat);
       mesh.scale.setScalar(spec.radius);
       mesh.frustumCulled = true;
+      mesh.userData.galaxyId = spec.id;
+      mesh.userData.baseScale = spec.radius;
       this.group.add(mesh);
 
-      // Núcleo luminoso suave para dar tridimensionalidade mesmo em galáxias inclinadas
-      const bulgeSprite = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: glowTex,
-          color: new THREE.Color(spec.coreColor).multiplyScalar(1.15),
-          transparent: true,
-          opacity: spec.opacity * 0.55,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          fog: false,
-        }),
-      );
-      bulgeSprite.position.copy(center);
-      bulgeSprite.scale.setScalar(spec.radius * 0.42);
-      this.group.add(bulgeSprite);
-
-      // Estrelas e regiões H-II ao longo dos braços espirais (acumuladas num único draw call)
-      const coreCol = new THREE.Color(spec.coreColor);
-      const armCol = new THREE.Color(spec.armColor);
-      const outerCol = new THREE.Color(spec.outerColor);
-
-      for (let i = 0; i < spec.starCount; i++) {
-        const u = Math.pow(rng(), 1.35);
-        const rNorm = 0.04 + u * 0.88;
-        const armIndex = Math.floor(rng() * spec.arms);
-        const armBaseAngle = (armIndex / spec.arms) * Math.PI * 2;
-        const spread = (rng() - 0.5) * (0.42 + rNorm * 0.45);
-        const theta = armBaseAngle + (Math.log(max001(rNorm)) * spec.twist) / spec.arms + spread;
-
-        const lx = Math.cos(theta) * rNorm * spec.radius;
-        const ly = Math.sin(theta) * rNorm * spec.radius;
-        const lz = (rng() - 0.5) * spec.radius * 0.055 * (1.2 - rNorm);
-
-        tmpVec.set(lx, ly, lz).applyQuaternion(quat).add(center);
-
-        const idx3 = starCursor * 3;
-        starPositions[idx3] = tmpVec.x;
-        starPositions[idx3 + 1] = tmpVec.y;
-        starPositions[idx3 + 2] = tmpVec.z;
-
-        starSizes[starCursor] = (1.1 + rng() * 1.9) * (1.1 - rNorm * 0.35);
-
-        const c = rNorm < 0.25
-          ? coreCol.clone().lerp(armCol, rNorm / 0.25)
-          : armCol.clone().lerp(outerCol, (rNorm - 0.25) / 0.75);
-        const boost = 0.65 + rng() * 0.65;
-        starColors[idx3] = c.r * boost;
-        starColors[idx3 + 1] = c.g * boost;
-        starColors[idx3 + 2] = c.b * boost;
-
-        starCursor++;
+      if (spec.type === 'spiral' || spec.type === 'lenticular') {
+        const bulgeSprite = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: glowTex,
+            color: new THREE.Color(spec.coreColor).multiplyScalar(0.85),
+            transparent: true,
+            opacity: spec.opacity * 0.12,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            fog: false,
+          }),
+        );
+        bulgeSprite.position.copy(center);
+        bulgeSprite.scale.setScalar(spec.radius * 0.16);
+        this.group.add(bulgeSprite);
       }
+
+      this.lookTargets.push({
+        id: spec.id,
+        type: spec.type,
+        dir: center.clone().normalize().toArray(),
+      });
+
+      starCursor = placeStars(
+        spec,
+        center,
+        quat,
+        rng,
+        starPositions,
+        starSizes,
+        starColors,
+        starCursor,
+      );
     }
 
     const starGeo = new THREE.BufferGeometry();
@@ -298,6 +251,63 @@ export class SpiralGalaxies {
     window.addEventListener('resize', this._onResize);
   }
 
+  _buildClusterSpecs(rng) {
+    const clusterDir = new THREE.Vector3(...GALAXY_CLUSTER.dir).normalize();
+    const tangent = new THREE.Vector3(0, 1, 0).cross(clusterDir);
+    if (tangent.lengthSq() < 0.001) tangent.set(1, 0, 0);
+    tangent.normalize();
+    const bitangent = clusterDir.clone().cross(tangent).normalize();
+    const specs = [];
+
+    GALAXY_CLUSTER.members.forEach((member, i) => {
+      const ang = rng() * Math.PI * 2;
+      const rad = member.radial * GALAXY_CLUSTER.spread;
+      const offset = tangent.clone().multiplyScalar(Math.cos(ang) * rad)
+        .add(bitangent.clone().multiplyScalar(Math.sin(ang) * rad));
+      const pos = clusterDir.clone().multiplyScalar(GALAXY_CLUSTER.distance).add(offset);
+      specs.push({
+        id: `${GALAXY_CLUSTER.id}-${i}`,
+        type: member.type,
+        dir: pos.clone().normalize(),
+        distance: pos.length(),
+        radius: member.radius,
+        axisRatio: member.axisRatio,
+        tiltX: rng() * Math.PI,
+        tiltY: rng() * Math.PI,
+        tiltZ: rng() * Math.PI,
+        coreColor: member.coreColor,
+        armColor: member.armColor,
+        outerColor: member.outerColor,
+        opacity: member.opacity,
+        starCount: member.type === 'spiral' ? 36 : 18,
+        dust: member.dust ?? (member.type === 'lenticular' ? 0.6 : 0.25),
+        bar: member.bar ?? 0,
+        arms: member.arms ?? 2,
+        twist: member.twist ?? 3.5,
+        seed: rng(),
+      });
+    });
+
+    this.clusterLookDir = clusterDir.toArray();
+    return specs;
+  }
+
+  setCaptureBoost(id, factor = 1.85) {
+    const prefix = typeof id === 'string' && id.endsWith('*') ? id.slice(0, -1) : null;
+    this.group.children.forEach((child) => {
+      if (!child.userData?.galaxyId) return;
+      const match = prefix
+        ? child.userData.galaxyId.startsWith(prefix)
+        : child.userData.galaxyId === id;
+      const boost = match ? factor : 1;
+      child.scale.setScalar(child.userData.baseScale * boost);
+      if (child.material?.uniforms?.uOpacity) {
+        const base = this.baseOpacities[this.materials.indexOf(child.material)];
+        if (base != null) child.material.uniforms.uOpacity.value = match ? Math.min(0.92, base * 1.25) : base;
+      }
+    });
+  }
+
   applyExternalNoiseTexture(tex) {
     if (!tex) return;
     for (const m of this.materials) {
@@ -313,8 +323,6 @@ export class SpiralGalaxies {
   }
 
   update(cameraPosition, elapsed) {
-    // Paralaxe intergaláctica sutil e limitada: desloca suavemente o domo conforme o
-    // jogador atravessa milhares de unidades pelos setores, sem nunca sair do far plane.
     const maxShift = 95;
     this._parallaxOffset.set(
       -Math.tanh(cameraPosition.x * 0.00022) * maxShift,
