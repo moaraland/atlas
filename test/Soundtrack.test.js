@@ -234,9 +234,34 @@ describe('Soundtrack', () => {
       assert.ok(engine.connections.includes(engine.master));
       assert.equal(engine.started.length >= 2, true);
       assert.equal(engine.started[0].offset, 0);
+      assert.notEqual(soundtrack._loopTimer, null);
     } finally {
       soundtrack._teardownPlayback();
     }
     assert.equal(soundtrack.playing, false);
+  });
+
+  it('mantém o loop por vários ciclos depois do primeiro repeat', async () => {
+    const engine = createMockEngine();
+    const soundtrack = new Soundtrack(engine, {
+      url: './audio/ultra-deep-field.mp3',
+      fetchFn: async () => mockResponse({ body: new ArrayBuffer(64) }),
+    });
+
+    try {
+      assert.equal(await soundtrack.start(), true);
+      assert.equal(engine.started.length, 2);
+
+      for (let cycle = 0; cycle < 4; cycle += 1) {
+        assert.ok(soundtrack.following, `ciclo ${cycle}: voz seguinte deveria estar agendada`);
+        engine.ctx.currentTime = soundtrack.following.when + 0.001;
+        soundtrack._watchLoop();
+        assert.equal(soundtrack.playing, true);
+        assert.equal(engine.started.length, 3 + cycle);
+        assert.equal(soundtrack.following.offset, soundtrack.loop.loopStart);
+      }
+    } finally {
+      soundtrack._teardownPlayback();
+    }
   });
 });
