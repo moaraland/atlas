@@ -79,6 +79,8 @@ const trail = new PlayerTrail(scene, bus);
 const postFX = new PostFX(renderer, scene, camera);
 const atmosphere = new VeilAtmosphere({ scene, hemiLight, keyLight, rimLight, postFX, bus });
 const chunkManager = new ChunkManager(scene, bus);
+chunkManager.bindDeepSky(deepSky);
+chunkManager.setSessionStart(player.position, player.getForward());
 const relicCaptureFx = new RelicCaptureFx(scene);
 
 const hud = new Hud(hudRoot, bus, state);
@@ -147,6 +149,8 @@ assetLoader
     }
 
     chunkManager.rebuildChunks();
+    chunkManager.bindDeepSky(deepSky);
+    chunkManager.setSessionStart(player.position, player.getForward());
   });
 
 const clock = new THREE.Clock();
@@ -288,6 +292,12 @@ window.__deriva = {
   cosmicBackdrop,
   get pillars() {
     return pillars;
+  },
+  get deepSky() {
+    return deepSky;
+  },
+  get elapsed() {
+    return clock.elapsedTime;
   },
   lookAtDeepSkyMagnetar() {
     const dir = deepSky.magnetar.position.clone().normalize();

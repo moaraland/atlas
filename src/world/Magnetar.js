@@ -12,8 +12,11 @@ export class Magnetar {
     this.pulseActive = false;
     this.pulseTimer = 0;
 
+    this.visualScale = 0.82 + ((this.pulseInterval - 2.5) / 1.5) * 0.5;
     this.object3D = this._buildVisual(rng);
     this.object3D.position.copy(this.position);
+    this.object3D.scale.setScalar(this.visualScale);
+    this.object3D.userData.landmarkType = 'magnetar';
   }
 
   _buildVisual(rng) {
@@ -23,7 +26,8 @@ export class Magnetar {
     const starMesh = new THREE.Mesh(
       new THREE.SphereGeometry(1.55, 28, 24),
       new THREE.MeshBasicMaterial({
-        color: new THREE.Color('#e8f4ff').multiplyScalar(2.8),
+        color: new THREE.Color(rng() > 0.45 ? '#e8f4ff' : '#f4ecff').multiplyScalar(2.5 + rng() * 0.5),
+        transparent: true,
         fog: false,
       }),
     );
@@ -31,12 +35,13 @@ export class Magnetar {
 
     // Eixo magnético inclinado com jatos polares e linhas de campo toroidais
     const axisGroup = new THREE.Group();
-    axisGroup.rotation.set((rng() - 0.5) * 0.8, rng() * Math.PI * 2, 0.38);
+    axisGroup.rotation.set((rng() - 0.5) * 1.15, rng() * Math.PI * 2, 0.22 + rng() * 0.4);
 
     const jetGeo = new THREE.ConeGeometry(1.6, 24, 20, 1, true);
     const jetMat = new THREE.ShaderMaterial({
       uniforms: {
-        uColor: { value: new THREE.Color('#9ec4ff').multiplyScalar(1.75) },
+        uColor: { value: new THREE.Color(rng() > 0.5 ? '#9ec4ff' : '#c9b6ff').multiplyScalar(1.55 + rng() * 0.4) },
+        uFade: { value: 1 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -47,11 +52,12 @@ export class Magnetar {
       `,
       fragmentShader: /* glsl */ `
         uniform vec3 uColor;
+        uniform float uFade;
         varying vec2 vUv;
         void main() {
           float axial = pow(max(0.0001, vUv.y), 1.5) * smoothstep(1.0, 0.7, vUv.y);
           float beam = exp(-abs(vUv.x - 0.5) * 2.8);
-          gl_FragColor = vec4(uColor, axial * beam * 0.4);
+          gl_FragColor = vec4(uColor, axial * beam * 0.4 * uFade);
         }
       `,
       transparent: true,
