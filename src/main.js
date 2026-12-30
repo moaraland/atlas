@@ -67,9 +67,9 @@ const auroras = new Auroras(scene);
 const passingComets = new PassingComets(scene);
 const planets = new PlanetaryBodies(scene);
 const pillars = new PillarsOfCreation(scene, {
-  position: new THREE.Vector3(480, -45, -360),
-  scale: 270,
-  intensity: 0.84,
+  position: new THREE.Vector3(-90, 155, -590),
+  scale: 255,
+  intensity: 0.86,
 });
 
 function syncSkyVeil(veil) {
@@ -455,9 +455,9 @@ window.__deriva = {
     const dz = iceGiant.position.z - player.position.z;
     return this.lookAtDirection(dx, dy, dz);
   },
-  goNearIceGiant(distance = 76) {
+  goNearIceGiant(distance = 74) {
     const iceGiant = planets.getIceGiant();
-    const approach = new THREE.Vector3(-iceGiant.position.x, 8, -iceGiant.position.z + 260).normalize();
+    const approach = new THREE.Vector3(-iceGiant.position.x, -iceGiant.position.y, -iceGiant.position.z).normalize();
     player.position
       .set(iceGiant.position.x, iceGiant.position.y, iceGiant.position.z)
       .addScaledVector(approach, distance);
@@ -465,6 +465,24 @@ window.__deriva = {
     player.velocity.set(0, 0, 0);
     this.lookAtIceGiant();
     return `perto do gigante azul-gelo (${distance})`;
+  },
+  lookAtRingedGiant() {
+    const saturn = planets.getRingedGiant();
+    const dx = saturn.position.x - player.position.x;
+    const dy = saturn.position.y - player.position.y;
+    const dz = saturn.position.z - player.position.z;
+    return this.lookAtDirection(dx, dy, dz);
+  },
+  goNearRingedGiant(distance = 86) {
+    const saturn = planets.getRingedGiant();
+    const approach = new THREE.Vector3(-saturn.position.x, 140, -saturn.position.z).normalize();
+    player.position
+      .set(saturn.position.x, saturn.position.y, saturn.position.z)
+      .addScaledVector(approach, distance);
+    player.prevPosition.copy(player.position);
+    player.velocity.set(0, 0, 0);
+    this.lookAtRingedGiant();
+    return `perto do gigante com anéis (${distance})`;
   },
   goNearWanderer(distance = 62) {
     const wanderer = planets.findAnyWanderer();

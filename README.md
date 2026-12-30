@@ -36,7 +36,7 @@ Abra http://localhost:5173/ e clique (ou pressione `Enter`/`Space`) para começa
 - **Diário local (`localStorage`):** cada nova visita começa fresca no **Véu I / Estágio 0**, enquanto o painel `C` guarda coleção, descobertas e o véu mais distante entre sessões — com botão discreto para limpar memória e fallback silencioso em memória caso `localStorage` esteja indisponível.
 - **Anomalias:** ondas de choque (aberração cromática + inversão temporária de controles por ~5,5 s), buracos negros (atração gravitacional + lente gravitacional do fundo + disco de acreção) e magnetares (pulsos periódicos desorientadores). A lente dobra estrelas, galáxias e nebulosas ao redor do horizonte, sem distorcer a sonda nem as relíquias à frente. Ajuste em `LENSING` (`src/constants.js`).
 - **Zonas e voz poética:** macro-zonas nomeadas proceduralmente, frases poéticas em português e trilha de fundo (arquivo CC ou pad generativo de fallback). Mute (`M`) e silêncio (`Q`) atuam no volume master, inclusive na trilha.
-- **Planetas:** dois marcos planetários sem anéis — um gigante ocre com duas luas e um gigante azul-gelo com três luas em órbitas inclinadas — além de mundos rochosos e oceânicos que aparecem de longe em longe. A aproximação afasta a sonda com suavidade, sem prendê-la. Detalhes em `docs/sistemas/planetas.md`.
+- **Planetas:** três sistemas gigantes navegáveis no arco frontal — um gigante ocre com duas luas, um gigante pálido-dourado com anéis translúcidos inclinados (Divisão de Cassini + sombra projetada nos anéis) e duas luas, e um gigante azul-gelo com três luas em órbitas inclinadas — além de mundos rochosos e oceânicos errantes. A aproximação afasta a sonda do globo com suavidade, permitindo atravessar o plano dos anéis livremente. Detalhes em `docs/sistemas/planetas.md`.
 
 ## Dados externos e ajustes
 
@@ -62,14 +62,15 @@ A URL do asset respeita o `base: './'` do Vite, então funciona em `npm run dev`
 
 ## Créditos de imagens planetárias
 
-Os mapas em `public/textures/planets/` seguem as diretrizes da NASA (material em geral sem copyright nos EUA, crédito obrigatório, sem sugerir endosso), a política de imagens do JPL (“Courtesy NASA/JPL-Caltech.”) e o domínio público dos dados USGS, combinados com mapas equiretangulares 2:1 inspirados nas capturas da Voyager 2.
+Os mapas em `public/textures/planets/` seguem as diretrizes da NASA (material em geral sem copyright nos EUA, crédito obrigatório, sem sugerir endosso), a política de imagens do JPL (“Courtesy NASA/JPL-Caltech.”) e o domínio público dos dados USGS, combinados com mapas equiretangulares 2:1 inspirados nas capturas da Cassini e da Voyager 2.
 
 - Júpiter: mapa cilíndrico Cassini PIA07782, NASA/JPL/Space Science Institute
 - Io: NASA/JPL/USGS
 - Calisto: USGS / NASA
+- Gigante pálido-dourado e Titã (`saturn.jpg`, `titan.jpg`): mapas equiretangulares inspirados na Cassini
 - Gigante azul-gelo e luas geladas (`neptune.jpg`, `triton.jpg`, `proteus.jpg`): mapas equiretangulares inspirados na Voyager 2
 - Marte: NASA/JPL/USGS
 - Terra: NASA Blue Marble
 
-O conjunto atual soma cerca de 2,3 MB.
+O conjunto atual soma cerca de 2,5 MB.
 

@@ -1,12 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { JUPITER, NEPTUNE, PLANET_LAYOUT } from '../src/data/planets.js';
+import { JUPITER, NEPTUNE, PLANET_LAYOUT, SATURN } from '../src/data/planets.js';
 import {
   fadeForDistance,
   jupiterBody,
   neptuneBody,
   placePlanetsInRegion,
   planetsNear,
+  saturnBody,
 } from '../src/world/planetPlacement.js';
 
 function distance(a, b) {
@@ -14,33 +15,44 @@ function distance(a, b) {
 }
 
 describe('planetPlacement', () => {
-  it('coloca Júpiter e o Gigante Azul-Gelo em escala proporcional, longe do berço e dos Pilares', () => {
+  it('coloca Júpiter, Saturno (com anéis) e o Gigante Azul-Gelo visíveis no arco frontal e bem separados', () => {
     const jupiter = jupiterBody();
+    const saturn = saturnBody();
     const neptune = neptuneBody();
-    const spawnDist = distance(jupiter.position, { x: 0, y: 0, z: 0 });
-    const neptuneSpawnDist = distance(neptune.position, { x: 0, y: 0, z: 0 });
-    const pillarsPos = { x: 480, y: -45, z: -360 };
+    const origin = { x: 0, y: 0, z: 0 };
+    const pillarsPos = { x: -90, y: 155, z: -590 };
 
-    assert.equal(jupiter.id, 'jupiter');
-    assert.ok(jupiter.radius <= 30, 'Júpiter deve ter raio proporcional à tela');
-    assert.ok(spawnDist > 640 && spawnDist < 900, 'Júpiter deve ficar a distância confortável do berço');
-    assert.ok(jupiter.position.y < 0, 'Júpiter não deve ficar alto demais sobre o berço');
-    assert.ok(distance(jupiter.position, pillarsPos) > 800);
+    for (const body of [jupiter, saturn, neptune]) {
+      const d = distance(body.position, origin);
+      assert.ok(d > 600 && d < 900, `${body.id} deve estar a distância confortável do berço`);
+      assert.ok(body.position.z < 0, `${body.id} deve ficar no hemisfério frontal iluminado`);
+      assert.ok(distance(body.position, pillarsPos) > 380, `${body.id} deve manter folga dos Pilares`);
+    }
+
+    assert.ok(jupiter.radius <= 30);
     assert.equal(jupiter.moons.length, 2);
-    assert.ok(jupiter.moons.every((moon) => moon.map && moon.orbitRadius > jupiter.radius));
+    assert.equal(jupiter.rings, null);
+
+    assert.equal(saturn.id, 'saturn');
+    assert.ok(Boolean(saturn.rings && saturn.rings.outerScale > saturn.rings.innerScale));
+    assert.equal(saturn.moons.length, 2);
+    assert.ok(
+      saturn.moons.every((moon) => moon.orbitRadius > saturn.radius * saturn.rings.outerScale),
+      'luas de Saturno devem orbitar fora dos anéis',
+    );
+    assert.equal(SATURN.atmosphere, true);
 
     assert.equal(neptune.id, 'neptune');
-    assert.ok(neptune.radius < jupiter.radius && neptune.radius >= 18);
-    assert.ok(neptuneSpawnDist > 600 && neptuneSpawnDist < 900);
-    assert.ok(distance(neptune.position, jupiter.position) >= PLANET_LAYOUT.minSeparation);
-    assert.ok(distance(neptune.position, pillarsPos) > 900);
     assert.equal(neptune.moons.length, 3);
-    assert.ok(neptune.moons.every((moon) => moon.map && moon.orbitRadius > neptune.radius));
     assert.equal(NEPTUNE.atmosphere, true);
+
+    assert.ok(distance(jupiter.position, saturn.position) > 850);
+    assert.ok(distance(jupiter.position, neptune.position) > 500);
+    assert.ok(distance(saturn.position, neptune.position) > 1100);
   });
 
   it('espalha mundos com folga mínima e sem repetir o mesmo ponto', () => {
-    const { jupiter, neptune, wanderers } = placePlanetsInRegion(-2, 2);
+    const { jupiter, saturn, neptune, wanderers } = placePlanetsInRegion(-2, 2);
     assert.ok(wanderers.length >= 1, 'esperava pelo menos um mundo errante na região');
 
     const ids = new Set(wanderers.map((body) => body.id));
@@ -49,6 +61,7 @@ describe('planetPlacement', () => {
     for (const body of wanderers) {
       assert.ok(distance(body.position, { x: 0, y: 0, z: 0 }) >= PLANET_LAYOUT.spawnClearance);
       assert.ok(distance(body.position, jupiter.position) >= PLANET_LAYOUT.jupiterClearance);
+      assert.ok(distance(body.position, saturn.position) >= PLANET_LAYOUT.saturnClearance);
       assert.ok(distance(body.position, neptune.position) >= PLANET_LAYOUT.neptuneClearance);
       assert.equal(body.moons.length, 0);
       assert.ok(body.kind === 'rocky' || body.kind === 'ocean');

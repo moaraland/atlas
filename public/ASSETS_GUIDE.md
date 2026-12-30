@@ -53,6 +53,7 @@ O jogo resolve o arquivo com o `base` relativo do Vite (`./audio/ultra-deep-fiel
 Arquivos em `public/textures/planets/`, carregados por `src/world/PlanetaryBodies.js`:
 - `jupiter.jpg` — Cassini PIA07782 (3601×1801)
 - `io.jpg`, `callisto.jpg` — luas de Júpiter
+- `saturn.jpg`, `titan.jpg` — gigante pálido-dourado com anéis e Titã
 - `neptune.jpg`, `triton.jpg`, `proteus.jpg` — gigante azul-gelo e suas luas
 - `mars.jpg`, `earth.jpg` — mundos errantes
 

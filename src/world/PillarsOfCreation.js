@@ -74,24 +74,25 @@ const PILLAR_TEX_DUST_FRAGMENT = /* glsl */ `
     }
 
     // Amostragem de vizinhança para distinguir "preto vazio externo" de "fenda escura dentro do pilar"
-    float rN = 0.015;
+    float rN = 0.014;
     float pCenter = perceptualMax(texCol);
     float pN1 = perceptualMax(texture2D(uMap, clamp(uv + vec2(rN, 0.0), 0.002, 0.998)).rgb);
     float pN2 = perceptualMax(texture2D(uMap, clamp(uv - vec2(rN, 0.0), 0.002, 0.998)).rgb);
     float pN3 = perceptualMax(texture2D(uMap, clamp(uv + vec2(0.0, rN), 0.002, 0.998)).rgb);
     float pN4 = perceptualMax(texture2D(uMap, clamp(uv - vec2(0.0, rN), 0.002, 0.998)).rgb);
-    float pNeighbor = max(max(pN1, pN2), max(pN3, pN4));
+    float pMinNeighbor = min(min(pN1, pN2), min(pN3, pN4));
 
-    // Tudo no fundo preto puro vira 100% transparente; núcleos escuros internos mantêm peso opaco
-    float directMask = smoothstep(0.032, 0.145, pCenter);
-    float interiorWeight = smoothstep(0.030, 0.105, pCenter) * smoothstep(0.07, 0.24, pNeighbor);
-    float alpha = max(directMask, interiorWeight * 0.92);
+    // Bordas externas escuras ficam transparentes para não criar mancha preta sobre o céu azulado;
+    // apenas a poeira ocre/cobre iluminada e fendas cercadas pelos 4 lados mantêm peso opaco.
+    float directMask = pow(smoothstep(0.115, 0.36, pCenter), 1.25);
+    float interiorWeight = smoothstep(0.055, 0.16, pCenter) * smoothstep(0.17, 0.35, pMinNeighbor);
+    float alpha = max(directMask, interiorWeight * 0.88);
 
-    float denseBoost = smoothstep(0.085, 0.25, pCenter);
-    alpha = clamp(mix(alpha, 0.98, denseBoost * 0.85), 0.0, 0.98);
+    float denseBoost = smoothstep(0.20, 0.44, pCenter);
+    alpha = clamp(mix(alpha, 0.96, denseBoost * 0.78), 0.0, 0.96);
 
     // Subtrai o piso residual de preto para evitar qualquer "véu cinza" sobre o espaço profundo
-    vec3 cleanCol = max(vec3(0.0), texCol - vec3(0.0007)) * uTint;
+    vec3 cleanCol = max(vec3(0.0), texCol - vec3(0.0012)) * uTint;
 
     // Fade suave quando a câmera chega extremamente perto ou olha quase de quina (90°)
     float camDist = length(cameraPosition - vWorldPos);
@@ -144,36 +145,16 @@ const PILLAR_TEX_GLOW_FRAGMENT = /* glsl */ `
     float perc = perceptualMax(cBlur);
     // Detecta regiões ionizadas azul-ciano e cristas muito iluminadas
     float cyanBias = clamp((cBlur.b + cBlur.g * 0.65 - cBlur.r * 1.1) * 5.0, 0.0, 1.0);
-    float brightMask = smoothstep(0.16, 0.62, perc) * 0.72 + cyanBias * smoothstep(0.05, 0.24, perc) * 0.85;
+    float brightMask = smoothstep(0.14, 0.58, perc) * 0.75 + cyanBias * smoothstep(0.05, 0.24, perc) * 0.88;
 
     float camDist = length(cameraPosition - vWorldPos);
     float nearFade = smoothstep(5.0, 24.0, camDist);
     vec3 V = normalize(cameraPosition - vWorldPos);
     float grazingFade = smoothstep(0.06, 0.28, abs(dot(normalize(vNormalWorld), V)));
 
-    float alpha = clamp(brightMask * borderFade * uOpacity * nearFade * grazingFade, 0.0, 0.55);
+    float alpha = clamp(brightMask * borderFade * uOpacity * nearFade * grazingFade, 0.0, 0.58);
     if (alpha < 0.003) discard;
     gl_FragColor = vec4(cBlur * 1.15, alpha);
-  }
-`;
-
-// Micro-glint pulsante quase imperceptível nas pontas vermelho-rubi da textura
-const RUBY_GLINT_FRAGMENT = /* glsl */ `
-  uniform float uTime;
-  uniform float uPhase;
-  varying vec2 vUv;
-  void main() {
-    vec2 p = (vUv - 0.5) * 2.0;
-    float r = length(p);
-    if (r > 1.0) discard;
-
-    float pulse = 0.82 + 0.18 * sin(uTime * 0.9 + uPhase);
-    float pin = exp(-r * 22.0);
-    float rubyHalo = exp(-r * 6.5) * 0.55;
-    vec3 col = vec3(1.0, 0.45, 0.52) * pin * 1.1 + vec3(0.95, 0.08, 0.24) * rubyHalo;
-    float alpha = clamp((pin + rubyHalo) * pulse * 0.65, 0.0, 0.85);
-    if (alpha < 0.004) discard;
-    gl_FragColor = vec4(col * pulse, alpha);
   }
 `;
 
@@ -183,6 +164,7 @@ const FINE_DIFFRACTION_STAR_FRAGMENT = /* glsl */ `
   uniform float uPhase;
   uniform vec3 uStarColor;
   varying vec2 vUv;
+  varying vec3 vWorldPos;
 
   float razorSpike(vec2 p, vec2 dir, float tightness, float decay) {
     float along = abs(dot(p, dir));
@@ -195,32 +177,37 @@ const FINE_DIFFRACTION_STAR_FRAGMENT = /* glsl */ `
     float r = length(p);
     if (r > 1.0) discard;
 
+    float camDist = length(cameraPosition - vWorldPos);
+    float distFade = smoothstep(780.0, 220.0, camDist);
+    if (distFade <= 0.005) discard;
+
     float twinkle = 0.94 + 0.06 * sin(uTime * 1.05 + uPhase);
     float pinpoint = exp(-r * 44.0);
-    float tightAiry = exp(-r * 15.0) * 0.26;
+    float tightAiry = exp(-r * 15.0) * 0.24;
 
     vec2 dVert = vec2(0.0, 1.0);
     vec2 dDiagA = vec2(0.8660254, 0.5);
     vec2 dDiagB = vec2(0.8660254, -0.5);
     vec2 dHoriz = vec2(1.0, 0.0);
 
-    float spikes = razorSpike(p, dVert, 170.0, 3.3) * 0.80
-                 + razorSpike(p, dDiagA, 170.0, 3.2) * 0.78
-                 + razorSpike(p, dDiagB, 170.0, 3.2) * 0.78
-                 + razorSpike(p, dHoriz, 220.0, 4.8) * 0.32;
+    float spikes = razorSpike(p, dVert, 175.0, 3.4) * 0.76
+                 + razorSpike(p, dDiagA, 175.0, 3.3) * 0.74
+                 + razorSpike(p, dDiagB, 175.0, 3.3) * 0.74
+                 + razorSpike(p, dHoriz, 225.0, 4.9) * 0.30;
 
     float edgeFade = smoothstep(1.0, 0.74, r);
-    vec3 col = vec3(1.0, 0.99, 0.98) * (pinpoint * 1.55 + spikes * 0.45)
-             + uStarColor * (tightAiry + spikes * 0.72);
-    col *= twinkle * edgeFade;
+    vec3 col = vec3(1.0, 0.99, 0.98) * (pinpoint * 1.45 + spikes * 0.42)
+             + uStarColor * (tightAiry + spikes * 0.68);
+    col *= twinkle * edgeFade * distFade;
 
-    float alpha = clamp((pinpoint + tightAiry + spikes * 0.82) * edgeFade, 0.0, 1.0);
+    float alpha = clamp((pinpoint + tightAiry + spikes * 0.8) * edgeFade * distFade, 0.0, 1.0);
     if (alpha < 0.003) discard;
     gl_FragColor = vec4(col, alpha);
   }
 `;
 
-// Micro-estrelas 3D reais (frente e atrás dos pilares) em 1 único draw call por camada
+// Micro-estrelas 3D reais embutidas na nuvem: dissolvem suavemente à distância
+// para nunca formar aglomerado artificial visto de longe.
 const MICRO_STAR_VERTEX = /* glsl */ `
   attribute float aSize;
   attribute vec3 aColor;
@@ -229,11 +216,14 @@ const MICRO_STAR_VERTEX = /* glsl */ `
   uniform float uPixelRatio;
   varying vec3 vColor;
   varying float vTwinkle;
+  varying float vDistFade;
   void main() {
     vColor = aColor;
     vTwinkle = 0.84 + 0.16 * sin(uTime * 1.1 + aPhase);
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = clamp(aSize * uPixelRatio * (330.0 / max(1.0, -mvPos.z)), 1.4, 7.5);
+    float dist = max(1.0, -mvPos.z);
+    vDistFade = smoothstep(720.0, 210.0, dist);
+    gl_PointSize = clamp(aSize * uPixelRatio * (270.0 / dist), 0.65, 5.8);
     gl_Position = projectionMatrix * mvPos;
   }
 `;
@@ -241,17 +231,21 @@ const MICRO_STAR_VERTEX = /* glsl */ `
 const MICRO_STAR_FRAGMENT = /* glsl */ `
   varying vec3 vColor;
   varying float vTwinkle;
+  varying float vDistFade;
   void main() {
+    if (vDistFade <= 0.005) discard;
     vec2 c = (gl_PointCoord - 0.5) * 2.0;
     float r = length(c);
     if (r > 1.0) discard;
-    float core = exp(-r * r * 5.4);
-    float pinpoint = exp(-r * r * 19.0) * 0.65;
-    gl_FragColor = vec4(vColor * (1.0 + pinpoint) * vTwinkle, core * 0.96);
+    float core = exp(-r * r * 5.8);
+    float pinpoint = exp(-r * r * 20.0) * 0.6;
+    float alpha = core * 0.88 * vDistFade;
+    if (alpha < 0.004) discard;
+    gl_FragColor = vec4(vColor * (1.0 + pinpoint) * vTwinkle, alpha);
   }
 `;
 
-export const DEFAULT_PILLARS_POSITION = new THREE.Vector3(480, -45, -360);
+export const DEFAULT_PILLARS_POSITION = new THREE.Vector3(-90, 155, -590);
 export const DEFAULT_PILLARS_TEXTURE_URL = './textures/pillars.png';
 
 function createFallbackBlackTexture() {
@@ -397,16 +391,24 @@ export class PillarsOfCreation {
       ...(allowReddened ? [new THREE.Color('#ffaa66'), new THREE.Color('#e67642')] : []),
     ];
 
+    // Distribuição radial elíptica inclinada (~36°) acompanhando a crista diagonal da nebulosa,
+    // sem cantos quadrados nem concentração artificial nas bordas.
+    const cosA = Math.cos(0.62);
+    const sinA = Math.sin(0.62);
     for (let i = 0; i < count; i++) {
-      positions[i * 3] = (rng() - 0.5) * bounds.x;
-      positions[i * 3 + 1] = (rng() - 0.48) * bounds.y;
+      const ang = rng() * Math.PI * 2;
+      const rad = Math.pow(rng(), 0.85);
+      const ex = Math.cos(ang) * rad * bounds.x * 0.48;
+      const ey = Math.sin(ang) * rad * bounds.y * 0.28;
+      positions[i * 3] = ex * cosA - ey * sinA;
+      positions[i * 3 + 1] = ex * sinA + ey * cosA;
       positions[i * 3 + 2] = zRange[0] + rng() * (zRange[1] - zRange[0]);
 
-      sizes[i] = 1.15 + Math.pow(rng(), 2.3) * 2.4;
+      sizes[i] = 1.05 + Math.pow(rng(), 2.4) * 2.1;
       phases[i] = rng() * Math.PI * 2;
 
       const baseCol = palette[Math.floor(rng() * palette.length)];
-      const lum = 0.68 + Math.pow(rng(), 1.4) * 0.92;
+      const lum = 0.62 + Math.pow(rng(), 1.5) * 0.85;
       colors[i * 3] = baseCol.r * lum;
       colors[i * 3 + 1] = baseCol.g * lum;
       colors[i * 3 + 2] = baseCol.b * lum;
@@ -461,13 +463,13 @@ export class PillarsOfCreation {
     this.object3D.add(volumeRoot);
 
     // ------------------------------------------------------------------------
-    // A. ESTRELAS 3D DE FUNDO (atrás dos pilares: bloqueadas pela poeira opaca!)
+    // A. ESTRELAS 3D DE FUNDO (atrás dos pilares: orgânicas ao longo da crista)
     // ------------------------------------------------------------------------
     const backStars = this._createMicroStarLayer(
       rng,
-      440,
-      { x: span * 1.45, y: span * 1.35 },
-      [-span * 0.36, -span * 0.11],
+      105,
+      { x: span * 1.05, y: span * 0.92 },
+      [-span * 0.30, -span * 0.09],
       2,
       true,
     );
@@ -479,16 +481,16 @@ export class PillarsOfCreation {
         map: createRadialGlowTexture(2.3),
         color: new THREE.Color('#0c3352'),
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.14,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         fog: false,
       }),
     );
-    this.opacityTargets.push({ material: backHazeMat, base: 0.24 });
+    this.opacityTargets.push({ material: backHazeMat, base: 0.14 });
     const backHaze = new THREE.Sprite(backHazeMat);
     backHaze.position.set(span * 0.04, span * 0.08, -span * 0.13);
-    backHaze.scale.set(span * 0.92, span * 0.88, 1);
+    backHaze.scale.set(span * 0.88, span * 0.84, 1);
     backHaze.renderOrder = 4;
     volumeRoot.add(backHaze);
 
@@ -501,7 +503,7 @@ export class PillarsOfCreation {
         uniforms: {
           uMap: { value: initialTex },
           uTime: { value: 0 },
-          uOpacity: { value: 0.34 },
+          uOpacity: { value: 0.22 },
           uSoftBlur: { value: 0.011 },
           uTint: { value: new THREE.Color('#687c9e') },
         },
@@ -516,7 +518,7 @@ export class PillarsOfCreation {
     );
     this.animatedMaterials.push(backPlaneMat);
     this.texturedMaterials.push(backPlaneMat);
-    this.opacityTargets.push({ uniform: backPlaneMat.uniforms.uOpacity, base: 0.34 });
+    this.opacityTargets.push({ uniform: backPlaneMat.uniforms.uOpacity, base: 0.22 });
 
     const backPlane = new THREE.Mesh(unitPlane, backPlaneMat);
     backPlane.position.set(-span * 0.003, span * 0.002, -span * 0.034);
@@ -560,7 +562,7 @@ export class PillarsOfCreation {
         uniforms: {
           uMap: { value: initialTex },
           uTime: { value: 0 },
-          uOpacity: { value: 0.22 },
+          uOpacity: { value: 0.24 },
         },
         vertexShader: LAYER_VERTEX,
         fragmentShader: PILLAR_TEX_GLOW_FRAGMENT,
@@ -573,7 +575,7 @@ export class PillarsOfCreation {
     );
     this.animatedMaterials.push(frontGlowMat);
     this.texturedMaterials.push(frontGlowMat);
-    this.opacityTargets.push({ uniform: frontGlowMat.uniforms.uOpacity, base: 0.22 });
+    this.opacityTargets.push({ uniform: frontGlowMat.uniforms.uOpacity, base: 0.24 });
 
     const frontGlowPlane = new THREE.Mesh(unitPlane, frontGlowMat);
     frontGlowPlane.position.set(span * 0.002, -span * 0.001, span * 0.026);
@@ -587,9 +589,9 @@ export class PillarsOfCreation {
     // ------------------------------------------------------------------------
     const frontStars = this._createMicroStarLayer(
       rng,
-      300,
-      { x: span * 1.38, y: span * 1.28 },
-      [span * 0.08, span * 0.34],
+      70,
+      { x: span * 0.98, y: span * 0.86 },
+      [span * 0.08, span * 0.28],
       20,
       true,
     );

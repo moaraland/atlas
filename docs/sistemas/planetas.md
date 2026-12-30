@@ -4,9 +4,13 @@
 
 ## Experiência
 
-O céu continua quase vazio. De vez em quando aparece um mundo: um gigante ocre com duas luas, um gigante azul-gelo (sem anéis) com três luas em planos distintos, ou um planeta rochoso / oceânico longe do berço. Nada disso compete com relíquia, não tem anel e não usa linha de órbita.
+O céu continua quase vazio. No arco frontal iluminado, distribuem-se três sistemas gigantes navegáveis — um gigante ocre com duas luas, um gigante pálido-dourado com anéis translúcidos inclinados (divisão de Cassini e sombra esférica projetada nos anéis) e duas luas externas, e um gigante azul-gelo com três luas em planos distintos — além de planetas rochosos e oceânicos errantes longe do berço. Nada disso compete com relíquia e não usa linha de órbita.
 
-Júpiter fica em `(-440, -24, -610)` (`radius: 26`), a cerca de 753 u do início e levemente abaixo da linha do horizonte, longe dos Pilares (`(480, -45, -360)`). O gigante azul-gelo fica à esquerda-trás em `(-760, -22, 340)` (`radius: 21`), a ~833 u do início, acompanhado por três luas orbitando em inclinações e ritmos diferentes. Dá para achá-los olhando nessas direções e se aproximar até a folga da câmera. A sonda é empurrada para fora e perde a velocidade de entrada; não há teleporte nem prisão.
+- **Júpiter (gigante ocre):** `(-440, -42, -620)` (`radius: 25`, ~761 u do início, ~35° à esquerda).
+- **Saturno (gigante pálido-dourado com anéis):** `(560, -32, -510)` (`radius: 22`, ~758 u do início, ~48° à direita), com anéis C/B/A translúcidos inclinados, Divisão de Cassini aberta, sombra 3D do planeta projetada nos anéis e duas luas orbitando fora do disco.
+- **Gigante azul-gelo (Netuno):** `(-690, 72, -190)` (`radius: 21`, ~719 u do início, ~74° à esquerda e levemente acima), bem iluminado pelo Sol e acompanhado por três luas orbitando em inclinações e ritmos diferentes.
+
+Dá para avistar todos girando suavemente a câmera a partir da origem e voar até perto (inclusive atravessando o plano inclinado dos anéis). A sonda é empurrada para fora do globo e perde a velocidade de entrada; não há teleporte nem prisão.
 
 ## O que a versão antiga tinha de ruim
 
@@ -28,13 +32,12 @@ O visual novo não reaproveita esse shader. Órbita, espaçamento e aproximaçã
 
 Mapas equiretangulares 2:1 sem costura, porque a superfície procedural não chegou perto das fotos astronômicas.
 
-- Júpiter: Cassini PIA07782, 3601×1801, com ajuste leve de cor em direção ao retrato Hubble 2017. Oblato, rotação lenta, sol fixo, escurecimento de limbo, atmosfera fina.
-- Luas de Júpiter: Io e Calisto.
+- Júpiter: Cassini PIA07782, 3601×1801, com ajuste leve de cor em direção ao retrato Hubble 2017. Oblato, rotação lenta, sol fixo, escurecimento de limbo, atmosfera fina. Luas: Io e Calisto.
+- Gigante pálido-dourado (estilo Saturno / Cassini): faixas sedosas em champanhe e creme (`saturn.jpg`, 2048×1024), achatamento oblato real, sistema de anéis translúcidos C/B/A com Divisão de Cassini aberta, fenda fina de Encke e sombra 3D esferoidal projetada pelo planeta sobre os anéis, mais duas luas externas (`titan.jpg` e `triton.jpg`).
 - Gigante azul-gelo (estilo Netuno / Voyager 2): faixas cobalto e cerúleo, mancha oval azul-marinho e cirrus finos de metano (`neptune.jpg`, 2048×1024), acompanhado por três luas em órbitas inclinadas (`triton.jpg`, `proteus.jpg`).
-- Errantes: Marte (rochoso) e Terra (oceânico).
-- Sem anéis.
+- Errantes: Marte (rochoso) e Terra (oceânico), sem anéis.
 
-Download total dos mapas planetários: cerca de 2,3 MB.
+Download total dos mapas planetários: cerca de 2,5 MB.
 
 Ainda dá para notar: o gigante sai um pouco mais creme e menos rosado que o retrato Hubble 2017; de muito perto a superfície fica um pouco mais macia que a foto; a calota norte de Marte está suave; Calisto é escura, mas craterada.
 
